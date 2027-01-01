@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 export interface JwtPayload {
   sub: string;
   email: string;
+  tv?: number;
   iat: number;
   exp: number;
 }
@@ -23,7 +24,7 @@ function base64UrlDecode(input: string): Buffer {
 }
 
 export function signJwt(
-  payload: { sub: string; email: string },
+  payload: { sub: string; email: string; tv?: number },
   secret: string,
   ttlSeconds: number
 ): string {
@@ -33,6 +34,7 @@ export function signJwt(
     JSON.stringify({
       sub: payload.sub,
       email: payload.email,
+      tv: payload.tv ?? 1,
       iat: now,
       exp: now + ttlSeconds,
     })

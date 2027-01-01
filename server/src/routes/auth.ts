@@ -3,7 +3,8 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import type { AppConfig } from '../config.js';
 import type { DbPool } from '../db/connection.js';
-import { createRequireAuth } from '../middleware/auth.js';
+import { createRequireAuth, isSuperAdminEmail } from '../middleware/auth.js';
+import { getRuntimeSettings } from '../services/settings.js';
 import { deleteUserUploadDirectory } from '../services/storage.js';
 import { signJwt } from '../utils/jwt.js';
 import { hashPassword, verifyPassword } from '../utils/password.js';
@@ -29,12 +30,12 @@ const deleteAccountSchema = z.object({
 
 function setSessionCookie(
   reply: FastifyReply,
-  user: { id: string; email: string },
+  user: { id: string; email: string; tv?: number },
   config: AppConfig
 ) {
   const ttlSeconds = config.sessionTtlDays * 24 * 60 * 60;
   const token = signJwt(
-    { sub: user.id, email: user.email },
+    { sub: user.id, email: user.email, tv: user.tv ?? 1 },
     config.jwtSecret,
     ttlSeconds
   );
@@ -79,16 +80,26 @@ export function registerAuthRoutes(
           .send({ error: parsed.error.issues[0]?.message || 'Dati non validi' });
       }
 
-      if (config.inviteCode) {
+      const settings = await getRuntimeSettings(db, config);
+      const email = parsed.data.email.toLowerCase();
+      const isSuper = isSuperAdminEmail(email, config);
+
+      if (!settings.registrationsEnabled && !isSuper) {
+        return reply.code(403).send({
+          error:
+            'Le nuove registrazioni sono temporaneamente disabilitate dall amministratore.',
+        });
+      }
+
+      if (settings.inviteCode && !isSuper) {
         const provided = parsed.data.inviteCode || '';
-        if (!timingSafeMatch(provided, config.inviteCode)) {
+        if (!timingSafeMatch(provided, settings.inviteCode)) {
           return reply
             .code(403)
             .send({ error: 'Codice invito mancante o non valido' });
         }
       }
 
-      const email = parsed.data.email.toLowerCase();
       const existing = await db.query<{ id: string }>(
         'SELECT id FROM users WHERE LOWER(email) = LOWER($1)',
         [email]
@@ -104,14 +115,14 @@ export function registerAuthRoutes(
       const name = parsed.data.name || email.split('@')[0];
 
       await db.query(
-        'INSERT INTO users (id, email, name, password_hash) VALUES ($1, $2, $3, $4)',
+        'INSERT INTO users (id, email, name, password_hash, last_login_at) VALUES ($1, $2, $3, $4, NOW())',
         [id, email, name, passwordHash]
       );
 
-      setSessionCookie(reply, { id, email }, config);
+      setSessionCookie(reply, { id, email, tv: 1 }, config);
       return reply.code(201).send({
-        user: { id, email, name },
-        usage: { garmentCount: 0, maxGarments: config.maxGarmentsPerUser },
+        user: { id, email, name, isSuperAdmin: isSuper },
+        usage: { garmentCount: 0, maxGarments: settings.maxGarmentsPerUser },
       });
     }
   );
@@ -133,8 +144,10 @@ export function registerAuthRoutes(
         email: string;
         name: string;
         password_hash: string;
+        is_active: boolean;
+        token_version: number;
       }>(
-        'SELECT id, email, name, password_hash FROM users WHERE LOWER(email) = LOWER($1)',
+        'SELECT id, email, name, password_hash, is_active, token_version FROM users WHERE LOWER(email) = LOWER($1)',
         [email]
       );
       const user = res.rows[0];
@@ -143,22 +156,42 @@ export function registerAuthRoutes(
         return reply.code(401).send({ error: 'Email o password errati' });
       }
 
+      if (!user.is_active) {
+        return reply
+          .code(403)
+          .send({ error: 'Account sospeso. Contatta l amministratore.' });
+      }
+
       const valid = await verifyPassword(parsed.data.password, user.password_hash);
       if (!valid) {
         return reply.code(401).send({ error: 'Email o password errati' });
       }
 
-      setSessionCookie(reply, { id: user.id, email: user.email }, config);
+      await db.query('UPDATE users SET last_login_at = NOW() WHERE id = $1', [
+        user.id,
+      ]);
+
+      const settings = await getRuntimeSettings(db, config);
+      setSessionCookie(
+        reply,
+        { id: user.id, email: user.email, tv: Number(user.token_version || 1) },
+        config
+      );
       const countRes = await db.query<{ cnt: string }>(
         'SELECT COUNT(*)::text AS cnt FROM garments WHERE user_id = $1',
         [user.id]
       );
 
       return {
-        user: { id: user.id, email: user.email, name: user.name },
+        user: {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          isSuperAdmin: isSuperAdminEmail(user.email, config),
+        },
         usage: {
           garmentCount: Number(countRes.rows[0]?.cnt || 0),
-          maxGarments: config.maxGarmentsPerUser,
+          maxGarments: settings.maxGarmentsPerUser,
         },
       };
     }
@@ -170,20 +203,22 @@ export function registerAuthRoutes(
   });
 
   app.get('/api/auth/me', { preHandler: [requireAuth] }, async (request) => {
-    const countRes = await db.query<{ cnt: string }>(
-      'SELECT COUNT(*)::text AS cnt FROM garments WHERE user_id = $1',
-      [request.authUser!.id]
-    );
+    const [countRes, settings] = await Promise.all([
+      db.query<{ cnt: string }>(
+        'SELECT COUNT(*)::text AS cnt FROM garments WHERE user_id = $1',
+        [request.authUser!.id]
+      ),
+      getRuntimeSettings(db, config),
+    ]);
     return {
       user: request.authUser,
       usage: {
         garmentCount: Number(countRes.rows[0]?.cnt || 0),
-        maxGarments: config.maxGarmentsPerUser,
+        maxGarments: settings.maxGarmentsPerUser,
       },
     };
   });
 
-  // Cancellazione definitiva account + CASCADE DB + pulizia completa file su disco
   app.delete(
     '/api/auth/account',
     { preHandler: [requireAuth], config: authRateLimit },

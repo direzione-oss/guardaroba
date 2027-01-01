@@ -5,6 +5,7 @@ import type { AppConfig } from '../config.js';
 import type { DbPool } from '../db/connection.js';
 import { createRequireAuth } from '../middleware/auth.js';
 import { analyzeGarmentImage } from '../services/autoTag.js';
+import { applyRuntimeToConfig, getRuntimeSettings } from '../services/settings.js';
 import {
   deleteStoredFiles,
   processAndStoreImage,
@@ -329,10 +330,14 @@ export function registerGarmentRoutes(
           .send({ error: (err as Error).message || 'File non valido' });
       }
 
+      const runtimeConfig = applyRuntimeToConfig(
+        config,
+        await getRuntimeSettings(db, config)
+      );
       const suggestion = await analyzeGarmentImage(
         buffer,
         file.filename,
-        config
+        runtimeConfig
       );
       return { suggestion };
     }
@@ -344,11 +349,16 @@ export function registerGarmentRoutes(
     async (request, reply) => {
       const userId = request.authUser!.id;
 
+      const runtimeConfig = applyRuntimeToConfig(
+        config,
+        await getRuntimeSettings(db, config)
+      );
+
       // Controllo quota per utente
       const quota = await checkUserGarmentQuota(
         db,
         userId,
-        config.maxGarmentsPerUser
+        runtimeConfig.maxGarmentsPerUser
       );
       if (!quota.allowed) {
         return reply.code(403).send({
@@ -397,7 +407,7 @@ export function registerGarmentRoutes(
       const removeBg = fields.removeBackground === 'true';
       let stored;
       try {
-        stored = await processAndStoreImage(fileBuffer, userId, config, {
+        stored = await processAndStoreImage(fileBuffer, userId, runtimeConfig, {
           removeBackground: removeBg,
         });
       } catch (err) {
@@ -406,7 +416,7 @@ export function registerGarmentRoutes(
 
       const autoTagRequested = fields.autoTag === 'true';
       const suggestion = autoTagRequested
-        ? await analyzeGarmentImage(fileBuffer, filename, config)
+        ? await analyzeGarmentImage(fileBuffer, filename, runtimeConfig)
         : null;
 
       const parsedColors = safeParseJson<ColorSwatch[]>(

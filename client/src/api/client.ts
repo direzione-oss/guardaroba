@@ -1,4 +1,5 @@
 import type {
+  AdminOverview,
   AutoTagSuggestion,
   GapAnalysisItem,
   Garment,
@@ -244,4 +245,50 @@ export const api = {
       { method: 'POST', body: form }
     );
   },
+
+  adminOverview: () => request<AdminOverview>('/api/admin/overview'),
+
+  adminUpdateUser: (
+    id: string,
+    patch: { isActive?: boolean; revokeSessions?: boolean }
+  ) =>
+    request<{ ok: boolean }>(`/api/admin/users/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+
+  adminDeleteUser: (id: string) =>
+    request<{ ok: boolean }>(`/api/admin/users/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  adminRevokeMobileSession: (token: string) =>
+    request<{ ok: boolean }>(
+      `/api/admin/mobile-sessions/${encodeURIComponent(token)}`,
+      { method: 'DELETE' }
+    ),
+
+  adminRevokeSharedOutfit: (id: string) =>
+    request<{ ok: boolean }>(
+      `/api/admin/shared-outfits/${encodeURIComponent(id)}`,
+      { method: 'DELETE' }
+    ),
+
+  adminUpdateSettings: (patch: {
+    registrationsEnabled?: boolean;
+    inviteCode?: string;
+    maxGarmentsPerUser?: number;
+    aiVisionEndpoint?: string;
+    aiVisionModel?: string;
+    aiVisionApiKey?: string;
+    clearAiVisionApiKey?: boolean;
+    bgRemovalUrl?: string;
+  }) =>
+    request<{ ok: boolean; settings: AdminOverview['settings'] }>(
+      '/api/admin/settings',
+      {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      }
+    ),
 };

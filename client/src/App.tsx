@@ -7,6 +7,7 @@ import {
   Plus,
   Smartphone,
   User as UserIcon,
+  Shield,
 } from 'lucide-react';
 import { api } from './api/client';
 import { AccountModal } from './components/AccountModal';
@@ -17,11 +18,12 @@ import { MobileUploadPage } from './components/MobileUploadPage';
 import { OutfitStudio } from './components/OutfitStudio';
 import { PhoneBridgeModal } from './components/PhoneBridgeModal';
 import { SharedOutfitPage } from './components/SharedOutfitPage';
+import { SuperAdminPanel } from './components/SuperAdminPanel';
 import { WardrobeGrid } from './components/WardrobeGrid';
 import { WeeklyCalendar } from './components/WeeklyCalendar';
 import type { Garment, SavedOutfit, User, UserUsage } from './types';
 
-type TabId = 'wardrobe' | 'studio' | 'calendar';
+type TabId = 'wardrobe' | 'studio' | 'calendar' | 'admin';
 
 export function App() {
   // Rotte pubbliche dirette (condivisione outfit & upload rapido da cellulare via QR)
@@ -147,6 +149,9 @@ function AuthenticatedApp() {
     { id: 'wardrobe', label: 'Guardaroba', icon: <Shirt className="w-4 h-4" /> },
     { id: 'studio', label: 'Abbinamenti', icon: <Sparkles className="w-4 h-4" /> },
     { id: 'calendar', label: 'Calendario', icon: <Calendar className="w-4 h-4" /> },
+    ...(user.isSuperAdmin
+      ? [{ id: 'admin' as TabId, label: 'Admin', icon: <Shield className="w-4 h-4 text-amber-600" /> }]
+      : []),
   ];
 
   return (
@@ -252,6 +257,8 @@ function AuthenticatedApp() {
             onGarmentsUpdated={loadData}
           />
         )}
+
+        {tab === 'admin' && user.isSuperAdmin && <SuperAdminPanel />}
       </main>
 
       {/* Mobile Bottom Navigation */}

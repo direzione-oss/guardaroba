@@ -8,6 +8,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { loadConfig, type AppConfig } from './config.js';
 import { createPgPool, type DbPool } from './db/connection.js';
 import { runMigrations } from './db/migrations.js';
+import { registerAdminRoutes } from './routes/admin.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerGarmentRoutes } from './routes/garments.js';
 import { registerHealthRoutes } from './routes/health.js';
@@ -126,6 +127,7 @@ export async function buildApp(
 
   registerHealthRoutes(app, db, config);
   registerAuthRoutes(app, db, config);
+  registerAdminRoutes(app, db, config);
   registerGarmentRoutes(app, db, config);
   registerMediaRoutes(app, db, config);
   registerOutfitRoutes(app, db, config);

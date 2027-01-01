@@ -32,6 +32,58 @@ export interface User {
   id: string;
   email: string;
   name: string;
+  isSuperAdmin?: boolean;
+}
+
+export interface AdminOverview {
+  stats: {
+    totalUsers: number;
+    activeUsers: number;
+    totalGarments: number;
+    totalOutfits: number;
+    activeMobileSessions: number;
+    activeSharedLinks: number;
+  };
+  users: Array<{
+    id: string;
+    email: string;
+    name: string;
+    isActive: boolean;
+    isSuperAdmin: boolean;
+    tokenVersion: number;
+    garmentCount: number;
+    outfitCount: number;
+    lastLoginAt: string | null;
+    createdAt: string;
+  }>;
+  mobileSessions: Array<{
+    token: string;
+    tokenPreview: string;
+    userId: string;
+    userEmail: string;
+    userName: string;
+    expiresAt: string;
+    createdAt: string;
+  }>;
+  sharedOutfits: Array<{
+    id: string;
+    name: string;
+    shareToken: string;
+    sharePath: string;
+    mode: string;
+    ownerEmail: string;
+    ownerName: string;
+    createdAt: string;
+  }>;
+  settings: {
+    registrationsEnabled: boolean;
+    inviteCode: string;
+    maxGarmentsPerUser: number;
+    aiVisionEndpoint: string;
+    aiVisionModel: string;
+    hasAiVisionApiKey: boolean;
+    bgRemovalUrl: string;
+  };
 }
 
 export interface UserUsage {

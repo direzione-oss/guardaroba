@@ -35,6 +35,7 @@ export interface AppConfig {
   nginxAccelPrefix: string | undefined;
   publicBaseUrl: string | undefined;
   mobileUploadTtlMinutes: number;
+  superAdminEmail: string | undefined;
 }
 
 export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
@@ -98,6 +99,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     nginxAccelPrefix: process.env.NGINX_ACCEL_PREFIX || undefined,
     publicBaseUrl: process.env.PUBLIC_BASE_URL?.replace(/\/$/, '') || undefined,
     mobileUploadTtlMinutes: parseIntEnv(process.env.MOBILE_UPLOAD_TTL_MINUTES, 45),
+    superAdminEmail: process.env.SUPERADMIN_EMAIL?.trim().toLowerCase() || undefined,
     ...overrides,
   };
 }

@@ -4,6 +4,7 @@ import type { AppConfig } from '../config.js';
 import type { DbPool } from '../db/connection.js';
 import { createRequireAuth } from '../middleware/auth.js';
 import { analyzeGarmentImage } from '../services/autoTag.js';
+import { applyRuntimeToConfig, getRuntimeSettings } from '../services/settings.js';
 import {
   processAndStoreImage,
   validateUploadMetadata,
@@ -96,10 +97,14 @@ export function registerMobileUploadRoutes(
         });
       }
 
+      const runtimeConfig = applyRuntimeToConfig(
+        config,
+        await getRuntimeSettings(db, config)
+      );
       const quota = await checkUserGarmentQuota(
         db,
         row.user_id,
-        config.maxGarmentsPerUser
+        runtimeConfig.maxGarmentsPerUser
       );
 
       return {
@@ -129,10 +134,14 @@ export function registerMobileUploadRoutes(
       }
 
       const userId = session.user_id;
+      const runtimeConfig = applyRuntimeToConfig(
+        config,
+        await getRuntimeSettings(db, config)
+      );
       const quota = await checkUserGarmentQuota(
         db,
         userId,
-        config.maxGarmentsPerUser
+        runtimeConfig.maxGarmentsPerUser
       );
       if (!quota.allowed) {
         return reply.code(403).send({
@@ -159,8 +168,8 @@ export function registerMobileUploadRoutes(
 
       let stored;
       try {
-        stored = await processAndStoreImage(buffer, userId, config, {
-          removeBackground: Boolean(config.bgRemovalUrl),
+        stored = await processAndStoreImage(buffer, userId, runtimeConfig, {
+          removeBackground: Boolean(runtimeConfig.bgRemovalUrl),
         });
       } catch (err) {
         return reply.code(400).send({ error: (err as Error).message });
@@ -169,7 +178,7 @@ export function registerMobileUploadRoutes(
       const suggestion = await analyzeGarmentImage(
         buffer,
         file.filename,
-        config
+        runtimeConfig
       );
 
       const id = crypto.randomUUID();

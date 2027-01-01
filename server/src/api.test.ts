@@ -97,6 +97,7 @@ describe('Guardaroba Multi-User PostgreSQL API end-to-end', () => {
         jwtSecret: 'test-secret-key-for-unit-tests-123456',
         inviteCode: 'AMICI2027',
         maxGarmentsPerUser: 5,
+        superAdminEmail: 'alice@example.com',
       },
       memPool
     );
@@ -109,14 +110,14 @@ describe('Guardaroba Multi-User PostgreSQL API end-to-end', () => {
       assert.equal(health.json().features.inviteRequired, true);
       assert.equal(health.json().features.maxGarmentsPerUser, 5);
 
-      // 2. Registrazione bloccata senza codice invito corretto
+      // 2. Registrazione bloccata senza codice invito corretto (per utente non-superadmin)
       const regFail = await app.inject({
         method: 'POST',
         url: '/api/auth/register',
         payload: {
-          email: 'alice@example.com',
+          email: 'intruso@example.com',
           password: 'password123',
-          name: 'Alice',
+          name: 'Intruso',
           inviteCode: 'SBAGLIATO',
         },
       });
@@ -148,7 +149,49 @@ describe('Guardaroba Multi-User PostgreSQL API end-to-end', () => {
         },
       });
       assert.equal(regB.statusCode, 201);
+      const userBId = regB.json().user.id;
       const cookieB = extractCookie(regB);
+
+      // 2b. Verifica accesso SuperAdmin: Alice sì, Bob 403
+      const adminDenied = await app.inject({
+        method: 'GET',
+        url: '/api/admin/overview',
+        headers: { cookie: cookieB },
+      });
+      assert.equal(adminDenied.statusCode, 403);
+
+      const adminOk = await app.inject({
+        method: 'GET',
+        url: '/api/admin/overview',
+        headers: { cookie: cookieA },
+      });
+      assert.equal(adminOk.statusCode, 200);
+      assert.equal(adminOk.json().stats.totalUsers, 2);
+
+      // Revoca sessioni Bob -> il vecchio cookieB viene subito invalidato (401)
+      const revokeBob = await app.inject({
+        method: 'PATCH',
+        url: `/api/admin/users/${userBId}`,
+        headers: { cookie: cookieA },
+        payload: { revokeSessions: true },
+      });
+      assert.equal(revokeBob.statusCode, 200);
+
+      const bobAfterRevoke = await app.inject({
+        method: 'GET',
+        url: '/api/auth/me',
+        headers: { cookie: cookieB },
+      });
+      assert.equal(bobAfterRevoke.statusCode, 401);
+
+      // Bob rifà login e ottiene nuovo cookie valido
+      const loginB = await app.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        payload: { email: 'bob@example.com', password: 'password123' },
+      });
+      assert.equal(loginB.statusCode, 200);
+      const cookieB2 = extractCookie(loginB);
 
       // 3. Upload 4 capi per Alice
       const garmentsToUpload = [
@@ -222,7 +265,7 @@ describe('Guardaroba Multi-User PostgreSQL API end-to-end', () => {
       const mediaB = await app.inject({
         method: 'GET',
         url: `/api/media/${createdIds[0]}/thumb`,
-        headers: { cookie: cookieB },
+        headers: { cookie: cookieB2 },
       });
       assert.equal(mediaB.statusCode, 404);
 
