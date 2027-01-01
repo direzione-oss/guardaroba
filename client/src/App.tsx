@@ -8,12 +8,15 @@ import {
   Smartphone,
   User as UserIcon,
   Shield,
+  Home,
+  MapPin,
 } from 'lucide-react';
 import { api } from './api/client';
 import { AccountModal } from './components/AccountModal';
 import { AuthScreen } from './components/AuthScreen';
 import { CaptureModal } from './components/CaptureModal';
 import { GarmentDetailModal } from './components/GarmentDetailModal';
+import { LocationsHome } from './components/LocationsHome';
 import { MobileUploadPage } from './components/MobileUploadPage';
 import { OutfitStudio } from './components/OutfitStudio';
 import { PhoneBridgeModal } from './components/PhoneBridgeModal';
@@ -23,10 +26,9 @@ import { WardrobeGrid } from './components/WardrobeGrid';
 import { WeeklyCalendar } from './components/WeeklyCalendar';
 import type { Garment, SavedOutfit, User, UserUsage } from './types';
 
-type TabId = 'wardrobe' | 'studio' | 'calendar' | 'admin';
+type TabId = 'home' | 'wardrobe' | 'studio' | 'calendar' | 'admin';
 
 export function App() {
-  // Rotte pubbliche dirette (condivisione outfit & upload rapido da cellulare via QR)
   const pathname = window.location.pathname;
   const shareMatch = pathname.match(/^\/share\/([^/]+)$/);
   if (shareMatch) {
@@ -47,12 +49,22 @@ function AuthenticatedApp() {
     maxGarments: 500,
   });
   const [authChecked, setAuthChecked] = useState(false);
-  const [tab, setTab] = useState<TabId>('wardrobe');
+  const [tab, setTab] = useState<TabId>('home');
+  const [activeLocation, setActiveLocation] = useState<string>('all');
+  const [customLocations, setCustomLocations] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('guardaroba_custom_locations');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
   const [garments, setGarments] = useState<Garment[]>([]);
   const [savedOutfits, setSavedOutfits] = useState<SavedOutfit[]>([]);
   const [selectedGarment, setSelectedGarment] = useState<Garment | null>(null);
   const [captureOpen, setCaptureOpen] = useState(false);
   const [phoneBridgeOpen, setPhoneBridgeOpen] = useState(false);
+  const [modalLocation, setModalLocation] = useState<string | undefined>(undefined);
   const [accountOpen, setAccountOpen] = useState(false);
   const [lockedIds, setLockedIds] = useState<string[]>([]);
   const [features, setFeatures] = useState({
@@ -117,12 +129,31 @@ function AuthenticatedApp() {
     setSavedOutfits([]);
     setLockedIds([]);
     setAccountOpen(false);
+    setTab('home');
   };
 
   const toggleLock = (g: Garment) => {
     setLockedIds((prev) =>
       prev.includes(g.id) ? prev.filter((id) => id !== g.id) : [...prev, g.id]
     );
+  };
+
+  const handleAddCustomLocation = (name: string) => {
+    setCustomLocations((prev) => {
+      if (prev.some((x) => x.toLowerCase() === name.toLowerCase())) return prev;
+      const next = [...prev, name];
+      try {
+        localStorage.setItem('guardaroba_custom_locations', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const handleEnterLocation = (loc: string) => {
+    setActiveLocation(loc);
+    setTab('wardrobe');
   };
 
   if (!authChecked) {
@@ -146,6 +177,7 @@ function AuthenticatedApp() {
   }
 
   const navItems: Array<{ id: TabId; label: string; icon: React.ReactNode }> = [
+    { id: 'home', label: 'Ambienti', icon: <Home className="w-4 h-4" /> },
     { id: 'wardrobe', label: 'Guardaroba', icon: <Shirt className="w-4 h-4" /> },
     { id: 'studio', label: 'Abbinamenti', icon: <Sparkles className="w-4 h-4" /> },
     { id: 'calendar', label: 'Calendario', icon: <Calendar className="w-4 h-4" /> },
@@ -159,7 +191,11 @@ function AuthenticatedApp() {
       {/* Top Navbar */}
       <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-stone-200/80">
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setTab('home')}
+            className="flex items-center gap-2.5 text-left cursor-pointer"
+          >
             <div className="w-9 h-9 rounded-xl bg-stone-900 text-amber-300 flex items-center justify-center">
               <Shirt className="w-5 h-5" />
             </div>
@@ -167,12 +203,21 @@ function AuthenticatedApp() {
               <span className="font-semibold text-stone-900 tracking-tight block leading-tight">
                 Guardaroba
               </span>
-              <span className="text-[11px] text-stone-500 block">
-                {garments.filter((g) => g.status !== 'archiviato').length} /{' '}
-                {usage.maxGarments} capi
+              <span className="text-[11px] text-stone-500 flex items-center gap-1">
+                {tab !== 'home' && activeLocation !== 'all' ? (
+                  <>
+                    <MapPin className="w-3 h-3 text-amber-600" />
+                    {activeLocation}
+                  </>
+                ) : (
+                  <>
+                    {garments.filter((g) => g.status !== 'archiviato').length} /{' '}
+                    {usage.maxGarments} capi
+                  </>
+                )}
               </span>
             </div>
-          </div>
+          </button>
 
           {/* Desktop nav */}
           <nav className="hidden sm:flex items-center gap-1 bg-stone-100 p-1 rounded-2xl">
@@ -181,7 +226,7 @@ function AuthenticatedApp() {
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`px-4 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 transition cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 transition cursor-pointer ${
                   tab === item.id
                     ? 'bg-white text-stone-900 shadow-xs'
                     : 'text-stone-600 hover:text-stone-900'
@@ -196,7 +241,10 @@ function AuthenticatedApp() {
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setPhoneBridgeOpen(true)}
+              onClick={() => {
+                setModalLocation(activeLocation);
+                setPhoneBridgeOpen(true);
+              }}
               title="Carica foto dal cellulare tramite QR Code"
               className="px-2.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 hover:bg-amber-100 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
             >
@@ -228,13 +276,36 @@ function AuthenticatedApp() {
 
       {/* Main Content */}
       <main className="max-w-6xl mx-auto px-4 py-5">
+        {tab === 'home' && (
+          <LocationsHome
+            userName={user.name || user.email.split('@')[0]}
+            garments={garments}
+            customLocations={customLocations}
+            onEnterLocation={handleEnterLocation}
+            onAddCustomLocation={handleAddCustomLocation}
+            onOpenCaptureForLocation={(loc) => {
+              setModalLocation(loc);
+              setCaptureOpen(true);
+            }}
+            onOpenPhoneForLocation={(loc) => {
+              setModalLocation(loc);
+              setPhoneBridgeOpen(true);
+            }}
+          />
+        )}
+
         {tab === 'wardrobe' && (
           <WardrobeGrid
             garments={garments}
+            activeLocation={activeLocation}
+            onChangeLocation={setActiveLocation}
             lockedIds={lockedIds}
             onToggleLock={toggleLock}
             onSelectGarment={setSelectedGarment}
-            onOpenCapture={() => setCaptureOpen(true)}
+            onOpenCapture={() => {
+              setModalLocation(activeLocation);
+              setCaptureOpen(true);
+            }}
             onGoToStudioWithLocked={() => setTab('studio')}
             onRefresh={loadData}
           />
@@ -243,6 +314,8 @@ function AuthenticatedApp() {
         {tab === 'studio' && (
           <OutfitStudio
             garments={garments}
+            activeLocation={activeLocation}
+            onChangeLocation={setActiveLocation}
             lockedIds={lockedIds}
             onToggleLock={toggleLock}
             onClearLocks={() => setLockedIds([])}
@@ -262,13 +335,13 @@ function AuthenticatedApp() {
       </main>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-stone-200 px-3 py-2 flex items-center justify-around">
-        {navItems.map((item) => (
+      <nav className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-stone-200 px-2 py-2 flex items-center justify-around">
+        {navItems.slice(0, 4).map((item) => (
           <button
             key={item.id}
             type="button"
             onClick={() => setTab(item.id)}
-            className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[11px] font-medium cursor-pointer ${
+            className={`flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-medium cursor-pointer ${
               tab === item.id ? 'text-stone-900' : 'text-stone-400'
             }`}
           >
@@ -278,8 +351,11 @@ function AuthenticatedApp() {
         ))}
         <button
           type="button"
-          onClick={() => setCaptureOpen(true)}
-          className="flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[11px] font-semibold text-amber-700 cursor-pointer"
+          onClick={() => {
+            setModalLocation(activeLocation);
+            setCaptureOpen(true);
+          }}
+          className="flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-semibold text-amber-700 cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           Scansiona
@@ -289,6 +365,7 @@ function AuthenticatedApp() {
       {/* Modali */}
       {captureOpen && (
         <CaptureModal
+          defaultLocation={modalLocation}
           onClose={() => setCaptureOpen(false)}
           onGarmentCreated={(g) => {
             setGarments((prev) => [g, ...prev]);
@@ -304,6 +381,7 @@ function AuthenticatedApp() {
 
       {phoneBridgeOpen && (
         <PhoneBridgeModal
+          defaultLocation={modalLocation}
           onClose={() => setPhoneBridgeOpen(false)}
           onSyncGarments={loadData}
         />

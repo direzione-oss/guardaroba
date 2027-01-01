@@ -13,17 +13,23 @@ import { api } from '../api/client';
 import { DEFAULT_LOCATIONS } from '../types';
 
 interface PhoneBridgeModalProps {
+  defaultLocation?: string;
   onClose: () => void;
   onSyncGarments: () => void;
 }
 
 export const PhoneBridgeModal: React.FC<PhoneBridgeModalProps> = ({
+  defaultLocation,
   onClose,
   onSyncGarments,
 }) => {
   const [uploadUrl, setUploadUrl] = useState('');
   const [qrDataUrl, setQrDataUrl] = useState('');
-  const [location, setLocation] = useState('Casa Bergamo');
+  const [location, setLocation] = useState(
+    defaultLocation && defaultLocation !== 'all'
+      ? defaultLocation
+      : 'Casa Bergamo'
+  );
   const [ttlMinutes, setTtlMinutes] = useState(45);
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(true);

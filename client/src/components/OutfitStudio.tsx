@@ -41,6 +41,8 @@ import {
 
 interface OutfitStudioProps {
   garments: Garment[];
+  activeLocation: string;
+  onChangeLocation: (loc: string) => void;
   lockedIds: string[];
   onToggleLock: (g: Garment) => void;
   onClearLocks: () => void;
@@ -50,6 +52,8 @@ interface OutfitStudioProps {
 
 export const OutfitStudio: React.FC<OutfitStudioProps> = ({
   garments,
+  activeLocation,
+  onChangeLocation,
   lockedIds,
   onToggleLock,
   onClearLocks,
@@ -59,7 +63,6 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
   const [subTab, setSubTab] = useState<'genera' | 'salvati' | 'gap'>('genera');
   const [mode, setMode] = useState<OutfitMode>('intonato');
   const [occasion, setOccasion] = useState<OccasionType>('tutti');
-  const [locationFilter, setLocationFilter] = useState<string>('all');
   const [temperature, setTemperature] = useState<string>('');
 
   const availableLocations = Array.from(
@@ -291,7 +294,7 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
       const res = await api.generateOutfits({
         mode,
         occasion,
-        location: locationFilter,
+        location: activeLocation,
         temperatureC: tempNum,
         lockedGarmentIds: lockedIds,
         antiRepeatDays,
@@ -320,7 +323,7 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
       handleGenerate();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [garments.length]);
+  }, [garments.length, activeLocation]);
 
   const fetchLocalWeather = () => {
     if (!navigator.geolocation) {
@@ -586,8 +589,8 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
                   Luogo guardaroba
                 </label>
                 <select
-                  value={locationFilter}
-                  onChange={(e) => setLocationFilter(e.target.value)}
+                  value={activeLocation}
+                  onChange={(e) => onChangeLocation(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm bg-white"
                 >
                   <option value="all">Tutti i luoghi</option>

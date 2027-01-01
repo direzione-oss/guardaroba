@@ -21,6 +21,8 @@ import { GarmentCard } from './GarmentCard';
 
 interface WardrobeGridProps {
   garments: Garment[];
+  activeLocation: string;
+  onChangeLocation: (loc: string) => void;
   lockedIds: string[];
   onToggleLock: (g: Garment) => void;
   onSelectGarment: (g: Garment) => void;
@@ -31,6 +33,8 @@ interface WardrobeGridProps {
 
 export const WardrobeGrid: React.FC<WardrobeGridProps> = ({
   garments,
+  activeLocation,
+  onChangeLocation,
   lockedIds,
   onToggleLock,
   onSelectGarment,
@@ -43,7 +47,6 @@ export const WardrobeGrid: React.FC<WardrobeGridProps> = ({
   const [season, setSeason] = useState('all');
   const [occasion, setOccasion] = useState('all');
   const [status, setStatus] = useState('all');
-  const [locationFilter, setLocationFilter] = useState('all');
   const [colorQuery, setColorQuery] = useState('');
 
   const availableLocations = Array.from(
@@ -68,8 +71,8 @@ export const WardrobeGrid: React.FC<WardrobeGridProps> = ({
     if (category !== 'all' && g.category !== category) return false;
     if (status !== 'all' && g.status !== status) return false;
     if (
-      locationFilter !== 'all' &&
-      (g.location || 'Casa').toLowerCase() !== locationFilter.toLowerCase()
+      activeLocation !== 'all' &&
+      (g.location || 'Casa').toLowerCase() !== activeLocation.toLowerCase()
     ) {
       return false;
     }
@@ -233,8 +236,8 @@ export const WardrobeGrid: React.FC<WardrobeGridProps> = ({
         <div className="relative inline-flex items-center">
           <MapPin className="w-3.5 h-3.5 text-amber-600 absolute left-2.5 pointer-events-none" />
           <select
-            value={locationFilter}
-            onChange={(e) => setLocationFilter(e.target.value)}
+            value={activeLocation}
+            onChange={(e) => onChangeLocation(e.target.value)}
             className="pl-7 pr-3 py-1.5 rounded-xl bg-white border border-stone-200 text-xs font-medium text-stone-800"
           >
             <option value="all">Tutti i luoghi</option>

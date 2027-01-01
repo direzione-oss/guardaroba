@@ -59,6 +59,7 @@ const CROP_PRESETS: Record<QueuedItem['cropPreset'], CropRect> = {
 };
 
 interface CaptureModalProps {
+  defaultLocation?: string;
   onClose: () => void;
   onGarmentCreated: (g: Garment) => void;
   serverBgRemovalAvailable: boolean;
@@ -66,6 +67,7 @@ interface CaptureModalProps {
 }
 
 export const CaptureModal: React.FC<CaptureModalProps> = ({
+  defaultLocation,
   onClose,
   onGarmentCreated,
   serverBgRemovalAvailable,
@@ -76,7 +78,11 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
   const [sequentialCamera, setSequentialCamera] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [batchSaving, setBatchSaving] = useState(false);
-  const [batchLocation, setBatchLocation] = useState<string>('Casa Bergamo');
+  const [batchLocation, setBatchLocation] = useState<string>(
+    defaultLocation && defaultLocation !== 'all'
+      ? defaultLocation
+      : 'Casa Bergamo'
+  );
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
