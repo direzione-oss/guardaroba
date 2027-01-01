@@ -5,11 +5,14 @@ import { extractDominantColors } from './storage.js';
 
 export type GarmentCategory =
   | 'top'
-  | 'bottom'
+  | 'shirt'
+  | 'trousers'
+  | 'skirt'
   | 'outerwear'
+  | 'dress'
+  | 'jumpsuit'
   | 'shoes'
-  | 'accessory'
-  | 'one_piece';
+  | 'accessory';
 
 export type GarmentPattern =
   | 'solido'
@@ -35,11 +38,14 @@ export interface AutoTagSuggestion {
 
 const VALID_CATEGORIES = new Set<GarmentCategory>([
   'top',
-  'bottom',
+  'shirt',
+  'trousers',
+  'skirt',
   'outerwear',
+  'dress',
+  'jumpsuit',
   'shoes',
   'accessory',
-  'one_piece',
 ]);
 
 const VALID_PATTERNS = new Set<GarmentPattern>([
@@ -66,13 +72,14 @@ function heuristicFromFilename(
   let seasons = ['primavera', 'estate', 'autunno'];
   let occasions = ['casual'];
 
-  if (/(jean|pant|chino|trouser|gonna|skirt|short)/.test(lower)) {
-    category = 'bottom';
-    subcategory = /gonna|skirt/.test(lower)
-      ? 'Gonna'
-      : /jean/.test(lower)
-        ? 'Jeans'
-        : 'Pantaloni';
+  if (/(gonna|skirt)/.test(lower)) {
+    category = 'skirt';
+    subcategory = 'Gonna';
+    fabric = 'cotone';
+    formality = 3;
+  } else if (/(jean|pant|chino|trouser|short|bermuda)/.test(lower)) {
+    category = 'trousers';
+    subcategory = /jean/.test(lower) ? 'Jeans' : 'Pantaloni';
     fabric = /jean/.test(lower) ? 'denim' : 'cotone';
     formality = /chino|trouser/.test(lower) ? 3 : 2;
   } else if (/(giacc|blazer|cappott|coat|parka|piumin|trench|bomber)/.test(lower)) {
@@ -99,25 +106,32 @@ function heuristicFromFilename(
     fabric = 'pelle';
     formality = /mocassin|loafer|tacco/.test(lower) ? 4 : 2;
     seasons = ['primavera', 'estate', 'autunno', 'inverno'];
-  } else if (/(abit|dress|tuta|jumpsuit)/.test(lower)) {
-    category = 'one_piece';
-    subcategory = /tuta|jumpsuit/.test(lower) ? 'Tuta intera' : 'Abito';
+  } else if (/(tuta|jumpsuit|salopette)/.test(lower)) {
+    category = 'jumpsuit';
+    subcategory = 'Tuta intera';
+    formality = 3;
+    occasions = ['casual', 'sera'];
+  } else if (/(abit|dress|tubin|chemisier)/.test(lower)) {
+    category = 'dress';
+    subcategory = 'Abito';
     formality = 4;
     occasions = ['sera', 'ufficio'];
-  } else if (/(bors|bag|cintur|belt|sciarpa|scarf|cappell|hat|occhial|orolog)/.test(lower)) {
+  } else if (/(cravatt|tie|bors|bag|cintur|belt|sciarpa|scarf|cappell|hat|occhial|orolog)/.test(lower)) {
     category = 'accessory';
-    subcategory = /bors|bag/.test(lower)
-      ? 'Borsa'
-      : /cintur|belt/.test(lower)
-        ? 'Cintura'
-        : /sciarpa|scarf/.test(lower)
-          ? 'Sciarpa'
-          : 'Accessorio';
-    fabric = 'pelle';
-    formality = 3;
+    subcategory = /cravatt|tie/.test(lower)
+      ? 'Cravatta'
+      : /bors|bag/.test(lower)
+        ? 'Borsa'
+        : /cintur|belt/.test(lower)
+          ? 'Cintura'
+          : /sciarpa|scarf/.test(lower)
+            ? 'Sciarpa'
+            : 'Accessorio';
+    fabric = /cravatt|tie/.test(lower) ? 'seta' : 'pelle';
+    formality = /cravatt|tie/.test(lower) ? 4 : 3;
     seasons = ['primavera', 'estate', 'autunno', 'inverno'];
-  } else if (/(camici|shirt|blus)/.test(lower)) {
-    category = 'top';
+  } else if (/(camici|blus)/.test(lower) || (/shirt/.test(lower) && !/t-?shirt/.test(lower))) {
+    category = 'shirt';
     subcategory = 'Camicia';
     formality = 4;
     occasions = ['ufficio', 'sera', 'casual'];
@@ -167,9 +181,9 @@ export async function analyzeGarmentImage(
 
     const prompt = `Analizza questo capo di abbigliamento e rispondi SOLO con un oggetto JSON valido (nessun testo extra, nessun markdown) con questo schema esatto:
 {
-  "title": "Nome breve descrittivo in italiano (es. Blazer Blu Navy)",
-  "category": "top" | "bottom" | "outerwear" | "shoes" | "accessory" | "one_piece",
-  "subcategory": "es. Camicia, Jeans, Sneakers, Cappotto, Borsa, Abito",
+  "title": "Nome breve descrittivo in italiano (es. Blazer Blu Navy, Camicia Bianca, Cravatta a Quadri)",
+  "category": "top" | "shirt" | "trousers" | "skirt" | "outerwear" | "dress" | "jumpsuit" | "shoes" | "accessory",
+  "subcategory": "es. T-shirt, Maglione, Camicia, Jeans, Chino, Gonna midi, Cappotto, Abito, Tuta intera, Sneakers, Cravatta, Borsa",
   "colors": [{"hex": "#RRGGBB", "name": "Nome colore in italiano"}],
   "pattern": "solido" | "righe" | "quadri" | "stampa" | "pois" | "melange",
   "fabric": "es. cotone, lana, denim, seta, lino, pelle, sintetico",

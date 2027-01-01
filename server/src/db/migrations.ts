@@ -22,7 +22,7 @@ const MIGRATIONS: Migration[] = [
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         title TEXT NOT NULL,
-        category TEXT NOT NULL CHECK (category IN ('top', 'bottom', 'outerwear', 'shoes', 'accessory', 'one_piece')),
+        category TEXT NOT NULL CHECK (category IN ('top', 'shirt', 'trousers', 'skirt', 'outerwear', 'dress', 'jumpsuit', 'shoes', 'accessory', 'bottom', 'one_piece')),
         subcategory TEXT NOT NULL DEFAULT '',
         colors_json TEXT NOT NULL DEFAULT '[]',
         pattern TEXT NOT NULL DEFAULT 'solido' CHECK (pattern IN ('solido', 'righe', 'quadri', 'stampa', 'pois', 'melange')),
@@ -61,7 +61,7 @@ const MIGRATIONS: Migration[] = [
       `CREATE TABLE IF NOT EXISTS outfit_items (
         outfit_id TEXT NOT NULL REFERENCES outfits(id) ON DELETE CASCADE,
         garment_id TEXT NOT NULL REFERENCES garments(id) ON DELETE CASCADE,
-        slot TEXT NOT NULL CHECK (slot IN ('top', 'bottom', 'outerwear', 'shoes', 'accessory', 'one_piece')),
+        slot TEXT NOT NULL CHECK (slot IN ('top', 'shirt', 'trousers', 'skirt', 'outerwear', 'dress', 'jumpsuit', 'shoes', 'accessory', 'bottom', 'one_piece')),
         PRIMARY KEY (outfit_id, garment_id)
       )`,
       `CREATE INDEX IF NOT EXISTS idx_outfit_items_garment ON outfit_items(garment_id)`,
@@ -107,6 +107,23 @@ const MIGRATIONS: Migration[] = [
         value TEXT NOT NULL DEFAULT '',
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )`,
+    ],
+  },
+  {
+    version: 3,
+    name: 'split_garment_categories',
+    statements: [
+      `ALTER TABLE garments DROP CONSTRAINT IF EXISTS garments_category_check`,
+      `UPDATE garments SET category = 'skirt' WHERE category = 'bottom' AND (LOWER(title || ' ' || subcategory) LIKE '%gonna%' OR LOWER(title || ' ' || subcategory) LIKE '%skirt%')`,
+      `UPDATE garments SET category = 'trousers' WHERE category = 'bottom'`,
+      `UPDATE garments SET category = 'jumpsuit' WHERE category = 'one_piece' AND (LOWER(title || ' ' || subcategory) LIKE '%tuta%' OR LOWER(title || ' ' || subcategory) LIKE '%jumpsuit%')`,
+      `UPDATE garments SET category = 'dress' WHERE category = 'one_piece'`,
+      `UPDATE garments SET category = 'shirt' WHERE category = 'top' AND (LOWER(title || ' ' || subcategory) LIKE '%camici%' OR LOWER(title || ' ' || subcategory) LIKE '%shirt%') AND LOWER(title || ' ' || subcategory) NOT LIKE '%t-shirt%' AND LOWER(title || ' ' || subcategory) NOT LIKE '%tshirt%'`,
+      `ALTER TABLE garments ADD CONSTRAINT garments_category_check CHECK (category IN ('top', 'shirt', 'trousers', 'skirt', 'outerwear', 'dress', 'jumpsuit', 'shoes', 'accessory'))`,
+      `ALTER TABLE outfit_items DROP CONSTRAINT IF EXISTS outfit_items_slot_check`,
+      `UPDATE outfit_items SET slot = 'trousers' WHERE slot = 'bottom'`,
+      `UPDATE outfit_items SET slot = 'dress' WHERE slot = 'one_piece'`,
+      `ALTER TABLE outfit_items ADD CONSTRAINT outfit_items_slot_check CHECK (slot IN ('top', 'shirt', 'trousers', 'skirt', 'outerwear', 'dress', 'jumpsuit', 'shoes', 'accessory'))`,
     ],
   },
 ];

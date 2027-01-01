@@ -15,11 +15,14 @@ import { enrichColor, type ColorSwatch } from '../utils/colors.js';
 
 const CATEGORIES = [
   'top',
-  'bottom',
+  'shirt',
+  'trousers',
+  'skirt',
   'outerwear',
+  'dress',
+  'jumpsuit',
   'shoes',
   'accessory',
-  'one_piece',
 ] as const;
 
 const PATTERNS = [

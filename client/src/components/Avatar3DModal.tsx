@@ -159,14 +159,22 @@ function buildMannequinAndOutfit(
       textureLoader
     );
 
-  // 1. BOTTOM (Pantaloni o Gonna)
+  // 1. BOTTOM: Pantaloni (trousers) o Gonna (skirt)
   const bottomItem = visibleItems.find(
-    (i) => i.slot === 'bottom' || i.garment.category === 'bottom'
+    (i) =>
+      i.slot === 'trousers' ||
+      i.slot === 'skirt' ||
+      i.slot === 'bottom' ||
+      i.garment.category === 'trousers' ||
+      i.garment.category === 'skirt'
   );
   if (bottomItem) {
     const mat = makeMat(bottomItem);
     const label = `${bottomItem.garment.title} ${bottomItem.garment.subcategory}`.toLowerCase();
-    const isSkirt = /gonna|skirt/.test(label);
+    const isSkirt =
+      bottomItem.garment.category === 'skirt' ||
+      bottomItem.slot === 'skirt' ||
+      /gonna|skirt/.test(label);
     const isShort = /short|bermuda|pantaloncin/.test(label);
 
     if (isSkirt) {
@@ -206,12 +214,21 @@ function buildMannequinAndOutfit(
     }
   }
 
-  // 2. ONE PIECE (Abito o Tuta intera)
-  const onePieceItem = visibleItems.find(
-    (i) => i.slot === 'one_piece' || i.garment.category === 'one_piece'
+  // 2. ABITI (dress) e TUTE (jumpsuit)
+  const fullBodyItem = visibleItems.find(
+    (i) =>
+      i.slot === 'dress' ||
+      i.slot === 'jumpsuit' ||
+      i.slot === 'one_piece' ||
+      i.garment.category === 'dress' ||
+      i.garment.category === 'jumpsuit'
   );
-  if (onePieceItem) {
-    const mat = makeMat(onePieceItem);
+  if (fullBodyItem) {
+    const mat = makeMat(fullBodyItem);
+    const isJumpsuit =
+      fullBodyItem.garment.category === 'jumpsuit' ||
+      fullBodyItem.slot === 'jumpsuit';
+
     const bodice = addShadow(
       new THREE.Mesh(
         new THREE.CylinderGeometry(chestRTop + 0.014, waistR + 0.014, 0.38, 28),
@@ -222,27 +239,58 @@ function buildMannequinAndOutfit(
     bodice.position.set(0, 1.25, 0);
     root.add(bodice);
 
-    const dressSkirt = addShadow(
-      new THREE.Mesh(
-        new THREE.CylinderGeometry(waistR + 0.016, hipR + 0.14, 0.68, 32),
-        mat
-      )
-    );
-    dressSkirt.scale.set(1.05, 1, 0.8);
-    dressSkirt.position.set(0, 0.73, 0);
-    root.add(dressSkirt);
+    if (isJumpsuit) {
+      const waistBand = addShadow(
+        new THREE.Mesh(
+          new THREE.CylinderGeometry(waistR + 0.015, hipR + 0.016, 0.23, 28),
+          mat
+        )
+      );
+      waistBand.scale.set(1.03, 1, 0.74);
+      waistBand.position.set(0, 0.96, 0);
+      root.add(waistBand);
+      for (const side of [-1, 1]) {
+        const pantLeg = addShadow(
+          new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.06, 0.78, 24), mat)
+        );
+        pantLeg.position.set(side * legX, 0.49, 0);
+        root.add(pantLeg);
+      }
+    } else {
+      const dressSkirt = addShadow(
+        new THREE.Mesh(
+          new THREE.CylinderGeometry(waistR + 0.016, hipR + 0.14, 0.68, 32),
+          mat
+        )
+      );
+      dressSkirt.scale.set(1.05, 1, 0.8);
+      dressSkirt.position.set(0, 0.73, 0);
+      root.add(dressSkirt);
+    }
   }
 
-  // 3. TOP (Camicia, T-shirt, Maglione, Felpa)
-  const topItems = visibleItems.filter(
-    (i) => i.slot === 'top' || i.garment.category === 'top'
-  );
+  // 3. TOP & CAMICIE (shirt prima come base, poi eventuali maglie/maglioni sopra)
+  const topItems = visibleItems
+    .filter(
+      (i) =>
+        i.slot === 'shirt' ||
+        i.slot === 'top' ||
+        i.garment.category === 'shirt' ||
+        i.garment.category === 'top'
+    )
+    .sort((a, b) =>
+      a.garment.category === 'shirt' && b.garment.category !== 'shirt' ? -1 : 1
+    );
   topItems.forEach((topItem, idx) => {
     const mat = makeMat(topItem);
     const layerPad = 0.015 + idx * 0.012;
     const label = `${topItem.garment.title} ${topItem.garment.subcategory}`.toLowerCase();
-    const isShortSleeve = /t-shirt|tshirt|maglietta|polo|canott/.test(label);
-    const isShirt = /camici|shirt/.test(label);
+    const isShirt =
+      topItem.garment.category === 'shirt' ||
+      topItem.slot === 'shirt' ||
+      /camici|shirt/.test(label);
+    const isShortSleeve =
+      !isShirt && /t-shirt|tshirt|maglietta|polo|canott/.test(label);
 
     const torso = addShadow(
       new THREE.Mesh(

@@ -1,10 +1,13 @@
 export type GarmentCategory =
   | 'top'
-  | 'bottom'
+  | 'shirt'
+  | 'trousers'
+  | 'skirt'
   | 'outerwear'
+  | 'dress'
+  | 'jumpsuit'
   | 'shoes'
-  | 'accessory'
-  | 'one_piece';
+  | 'accessory';
 
 export type GarmentPattern =
   | 'solido'
@@ -201,12 +204,15 @@ export interface ScheduleEntry {
 }
 
 export const CATEGORY_LABELS: Record<GarmentCategory, string> = {
-  top: 'Top / Maglie',
-  bottom: 'Pantaloni / Gonne',
+  top: 'Maglie / T-shirt',
+  shirt: 'Camicie',
+  trousers: 'Pantaloni',
+  skirt: 'Gonne',
   outerwear: 'Capispalla',
+  dress: 'Abiti',
+  jumpsuit: 'Tute',
   shoes: 'Scarpe',
   accessory: 'Accessori',
-  one_piece: 'Abiti / Tute',
 };
 
 export const STATUS_LABELS: Record<GarmentStatus, string> = {

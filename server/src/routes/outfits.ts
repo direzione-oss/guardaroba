@@ -38,11 +38,14 @@ const saveOutfitSchema = z.object({
         garmentId: z.string().min(1),
         slot: z.enum([
           'top',
-          'bottom',
+          'shirt',
+          'trousers',
+          'skirt',
           'outerwear',
+          'dress',
+          'jumpsuit',
           'shoes',
           'accessory',
-          'one_piece',
         ]),
       })
     )

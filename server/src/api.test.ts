@@ -195,8 +195,8 @@ describe('Guardaroba Multi-User PostgreSQL API end-to-end', () => {
 
       // 3. Upload 4 capi per Alice
       const garmentsToUpload = [
-        { title: 'Camicia Bianca', category: 'top', formality: '4', rgb: [245, 245, 245] as const },
-        { title: 'Pantaloni Blu Navy', category: 'bottom', formality: '4', rgb: [28, 42, 74] as const },
+        { title: 'Camicia Bianca', category: 'shirt', formality: '4', rgb: [245, 245, 245] as const },
+        { title: 'Pantaloni Blu Navy', category: 'trousers', formality: '4', rgb: [28, 42, 74] as const },
         { title: 'Blazer Cammello', category: 'outerwear', formality: '4', rgb: [193, 154, 107] as const },
         { title: 'Sneakers Bianche', category: 'shoes', formality: '2', rgb: [240, 240, 240] as const },
       ];
@@ -281,8 +281,8 @@ describe('Guardaroba Multi-User PostgreSQL API end-to-end', () => {
           score: 91,
           explanation: 'Neutri bilanciati.',
           items: [
-            { garmentId: createdIds[0], slot: 'top' },
-            { garmentId: createdIds[1], slot: 'bottom' },
+            { garmentId: createdIds[0], slot: 'shirt' },
+            { garmentId: createdIds[1], slot: 'trousers' },
           ],
         },
       });

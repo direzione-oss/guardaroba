@@ -390,8 +390,8 @@ function buildOutfitName(
   const modeLabel = mode === 'moda' ? 'Editorial' : 'Armonia';
   const mainPiece =
     items.find((x) => x.slot === 'outerwear')?.garment ||
-    items.find((x) => x.slot === 'one_piece')?.garment ||
-    items.find((x) => x.slot === 'top')?.garment ||
+    items.find((x) => x.slot === 'dress' || x.slot === 'jumpsuit')?.garment ||
+    items.find((x) => x.slot === 'shirt' || x.slot === 'top')?.garment ||
     items[0]?.garment;
   const mainColor = mainPiece?.colors[0]?.name || 'Neutro';
   const occLabel = occasion && occasion !== 'tutti' ? ` · ${occasion}` : '';
@@ -405,70 +405,82 @@ export function generateOutfits(
   const lockedSet = new Set(params.lockedGarmentIds || []);
   const lockedItems = available.filter((g) => lockedSet.has(g.id));
 
-  const byCat = {
-    top: available.filter((g) => g.category === 'top'),
-    bottom: available.filter((g) => g.category === 'bottom'),
-    one_piece: available.filter((g) => g.category === 'one_piece'),
+  const isUpper = (c: string) => c === 'top' || c === 'shirt';
+  const isLower = (c: string) => c === 'trousers' || c === 'skirt' || c === 'bottom';
+  const isFullBody = (c: string) => c === 'dress' || c === 'jumpsuit' || c === 'one_piece';
+
+  const byGroup = {
+    upper: available.filter((g) => isUpper(g.category)),
+    lower: available.filter((g) => isLower(g.category)),
+    fullBody: available.filter((g) => isFullBody(g.category)),
     outerwear: available.filter((g) => g.category === 'outerwear'),
     shoes: available.filter((g) => g.category === 'shoes'),
     accessory: available.filter((g) => g.category === 'accessory'),
   };
 
-  // Se un capo è bloccato per uno slot, restringi quello slot al capo bloccato
-  const lockedBySlot = new Map<string, GarmentDto>();
+  const lockedByGroup = new Map<string, GarmentDto>();
   for (const item of lockedItems) {
-    lockedBySlot.set(item.category, item);
+    if (isUpper(item.category)) lockedByGroup.set('upper', item);
+    else if (isLower(item.category)) lockedByGroup.set('lower', item);
+    else if (isFullBody(item.category)) lockedByGroup.set('fullBody', item);
+    else lockedByGroup.set(item.category, item);
   }
 
-  const tops = lockedBySlot.has('top') ? [lockedBySlot.get('top')!] : byCat.top;
-  const bottoms = lockedBySlot.has('bottom')
-    ? [lockedBySlot.get('bottom')!]
-    : byCat.bottom;
-  const onePieces = lockedBySlot.has('one_piece')
-    ? [lockedBySlot.get('one_piece')!]
-    : byCat.one_piece;
-  const shoesList = lockedBySlot.has('shoes')
-    ? [lockedBySlot.get('shoes')!]
-    : byCat.shoes.length > 0
-      ? byCat.shoes
+  const uppers = lockedByGroup.has('upper')
+    ? [lockedByGroup.get('upper')!]
+    : byGroup.upper;
+  const lowers = lockedByGroup.has('lower')
+    ? [lockedByGroup.get('lower')!]
+    : byGroup.lower;
+  const fullBodies = lockedByGroup.has('fullBody')
+    ? [lockedByGroup.get('fullBody')!]
+    : byGroup.fullBody;
+  const shoesList = lockedByGroup.has('shoes')
+    ? [lockedByGroup.get('shoes')!]
+    : byGroup.shoes.length > 0
+      ? byGroup.shoes
       : [null];
 
   const needOuterwear =
-    lockedBySlot.has('outerwear') ||
+    lockedByGroup.has('outerwear') ||
     (params.temperatureC !== null &&
       params.temperatureC !== undefined &&
       params.temperatureC < 16);
   const skipOuterwear =
-    !lockedBySlot.has('outerwear') &&
+    !lockedByGroup.has('outerwear') &&
     params.temperatureC !== null &&
     params.temperatureC !== undefined &&
     params.temperatureC > 25;
 
-  const outerwearOptions: Array<GarmentDto | null> = lockedBySlot.has(
+  const outerwearOptions: Array<GarmentDto | null> = lockedByGroup.has(
     'outerwear'
   )
-    ? [lockedBySlot.get('outerwear')!]
+    ? [lockedByGroup.get('outerwear')!]
     : skipOuterwear
       ? [null]
-      : needOuterwear && byCat.outerwear.length > 0
-        ? byCat.outerwear
-        : [null, ...byCat.outerwear.slice(0, 6)];
+      : needOuterwear && byGroup.outerwear.length > 0
+        ? byGroup.outerwear
+        : [null, ...byGroup.outerwear.slice(0, 6)];
 
-  const accessoryOptions: Array<GarmentDto | null> = lockedBySlot.has(
+  const accessoryOptions: Array<GarmentDto | null> = lockedByGroup.has(
     'accessory'
   )
-    ? [lockedBySlot.get('accessory')!]
-    : byCat.accessory.length > 0
-      ? [null, ...byCat.accessory.slice(0, 4)]
+    ? [lockedByGroup.get('accessory')!]
+    : byGroup.accessory.length > 0
+      ? [null, ...byGroup.accessory.slice(0, 4)]
       : [null];
 
   const rawCombos: Array<Array<{ slot: string; garment: GarmentDto }>> = [];
   const MAX_RAW = 450;
 
-  // Combinazioni Top + Bottom (se non c'è un one_piece bloccato)
-  if (!lockedBySlot.has('one_piece') && tops.length > 0 && bottoms.length > 0) {
-    outer: for (const top of tops.slice(0, 12)) {
-      for (const bottom of bottoms.slice(0, 12)) {
+  // Combinazioni Parte Alta (Maglia/Camicia) + Parte Bassa (Pantaloni/Gonna)
+  if (
+    !lockedByGroup.has('fullBody') &&
+    uppers.length > 0 &&
+    lowers.length > 0
+  ) {
+    outer: for (const upper of uppers.slice(0, 12)) {
+      for (const lower of lowers.slice(0, 12)) {
         for (const shoes of shoesList.slice(0, 6)) {
           for (const outer of outerwearOptions.slice(0, 5)) {
             const acc =
@@ -476,8 +488,8 @@ export function generateOutfits(
                 rawCombos.length % accessoryOptions.length
               ] || null;
             const combo: Array<{ slot: string; garment: GarmentDto }> = [
-              { slot: 'top', garment: top },
-              { slot: 'bottom', garment: bottom },
+              { slot: upper.category, garment: upper },
+              { slot: lower.category, garment: lower },
             ];
             if (outer) combo.push({ slot: 'outerwear', garment: outer });
             if (shoes) combo.push({ slot: 'shoes', garment: shoes });
@@ -490,20 +502,20 @@ export function generateOutfits(
     }
   }
 
-  // Combinazioni One-Piece (se non ci sono top o bottom bloccati)
+  // Combinazioni Abito / Tuta intera
   if (
-    !lockedBySlot.has('top') &&
-    !lockedBySlot.has('bottom') &&
-    onePieces.length > 0
+    !lockedByGroup.has('upper') &&
+    !lockedByGroup.has('lower') &&
+    fullBodies.length > 0
   ) {
-    outer2: for (const op of onePieces.slice(0, 10)) {
+    outer2: for (const fb of fullBodies.slice(0, 10)) {
       for (const shoes of shoesList.slice(0, 6)) {
         for (const outer of outerwearOptions.slice(0, 5)) {
           const acc =
             accessoryOptions[rawCombos.length % accessoryOptions.length] ||
             null;
           const combo: Array<{ slot: string; garment: GarmentDto }> = [
-            { slot: 'one_piece', garment: op },
+            { slot: fb.category, garment: fb },
           ];
           if (outer) combo.push({ slot: 'outerwear', garment: outer });
           if (shoes) combo.push({ slot: 'shoes', garment: shoes });
@@ -670,8 +682,15 @@ export function analyzeWardrobeGaps(garments: GarmentDto[]): GapAnalysisItem[] {
     ];
   }
 
-  const tops = active.filter((g) => g.category === 'top');
-  const bottoms = active.filter((g) => g.category === 'bottom');
+  const tops = active.filter(
+    (g) => g.category === 'top' || g.category === 'shirt'
+  );
+  const bottoms = active.filter(
+    (g) =>
+      g.category === 'trousers' ||
+      g.category === 'skirt' ||
+      g.category === 'bottom'
+  );
   const shoes = active.filter((g) => g.category === 'shoes');
   const outerwear = active.filter((g) => g.category === 'outerwear');
   const accessories = active.filter((g) => g.category === 'accessory');
@@ -681,7 +700,11 @@ export function analyzeWardrobeGaps(garments: GarmentDto[]): GapAnalysisItem[] {
     (s) => s.formality >= 4 && isGarmentNeutral(s)
   );
   const formalTopsOrOuter = active.filter(
-    (g) => (g.category === 'top' || g.category === 'outerwear') && g.formality >= 4
+    (g) =>
+      (g.category === 'top' ||
+        g.category === 'shirt' ||
+        g.category === 'outerwear') &&
+      g.formality >= 4
   );
   if (formalNeutralShoes.length === 0 && (formalTopsOrOuter.length > 0 || active.length >= 4)) {
     gaps.push({

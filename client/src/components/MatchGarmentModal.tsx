@@ -19,10 +19,12 @@ interface MatchGarmentModalProps {
 }
 
 const QUICK_SEARCHES = [
-  { label: 'Camicia', query: 'camicia', category: 'all' },
-  { label: 'Giacca / Blazer', query: '', category: 'outerwear' },
+  { label: 'Camicie', query: '', category: 'shirt' },
+  { label: 'Maglie / T-shirt', query: '', category: 'top' },
+  { label: 'Pantaloni', query: '', category: 'trousers' },
+  { label: 'Gonne', query: '', category: 'skirt' },
+  { label: 'Capispalla', query: '', category: 'outerwear' },
   { label: 'Scarpe', query: '', category: 'shoes' },
-  { label: 'Maglione', query: 'maglion', category: 'all' },
   { label: 'Accessori', query: '', category: 'accessory' },
   { label: 'Tutti', query: '', category: 'all' },
 ];
