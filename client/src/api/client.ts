@@ -139,6 +139,30 @@ export const api = {
   deleteGarment: (id: string) =>
     request<{ ok: boolean }>(`/api/garments/${id}`, { method: 'DELETE' }),
 
+  listLocations: () =>
+    request<{
+      locations: Array<{ id: string; name: string; imageUrl: string | null }>;
+    }>('/api/locations'),
+
+  saveLocation: (name: string, file?: File | null) => {
+    const form = new FormData();
+    form.append('name', name);
+    if (file) {
+      form.append('file', file, file.name || 'cover.jpg');
+    }
+    return request<{
+      location: { id: string; name: string; imageUrl: string | null };
+    }>('/api/locations', {
+      method: 'POST',
+      body: form,
+    });
+  },
+
+  deleteLocationImage: (id: string) =>
+    request<{ ok: boolean }>(`/api/locations/${encodeURIComponent(id)}/image`, {
+      method: 'DELETE',
+    }),
+
   generateOutfits: (payload: {
     mode: OutfitMode;
     occasion: OccasionType;

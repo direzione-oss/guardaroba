@@ -135,6 +135,22 @@ const MIGRATIONS: Migration[] = [
       `ALTER TABLE mobile_upload_tokens ADD COLUMN IF NOT EXISTS location TEXT NOT NULL DEFAULT 'Casa'`,
     ],
   },
+  {
+    version: 5,
+    name: 'add_wardrobe_locations',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS wardrobe_locations (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        image_path TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE(user_id, name)
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_wardrobe_locations_user ON wardrobe_locations(user_id)`,
+    ],
+  },
 ];
 
 export async function runMigrations(db: DbPool): Promise<void> {

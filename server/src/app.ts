@@ -12,6 +12,7 @@ import { registerAdminRoutes } from './routes/admin.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerGarmentRoutes } from './routes/garments.js';
 import { registerHealthRoutes } from './routes/health.js';
+import { registerLocationRoutes } from './routes/locations.js';
 import { registerMediaRoutes } from './routes/media.js';
 import { registerMobileUploadRoutes } from './routes/mobileUpload.js';
 import { registerOutfitRoutes } from './routes/outfits.js';
@@ -129,6 +130,7 @@ export async function buildApp(
   registerAuthRoutes(app, db, config);
   registerAdminRoutes(app, db, config);
   registerGarmentRoutes(app, db, config);
+  registerLocationRoutes(app, db, config);
   registerMediaRoutes(app, db, config);
   registerOutfitRoutes(app, db, config);
   registerScheduleRoutes(app, db, config);

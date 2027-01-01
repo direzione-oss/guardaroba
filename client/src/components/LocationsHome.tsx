@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Home,
   Waves,
@@ -10,15 +10,25 @@ import {
   Layers,
   Camera,
   Smartphone,
+  ImagePlus,
+  Trash2,
+  Loader2,
 } from 'lucide-react';
+import { api } from '../api/client';
 import { DEFAULT_LOCATIONS, type Garment } from '../types';
+
+export interface SavedLocationMeta {
+  id: string;
+  name: string;
+  imageUrl: string | null;
+}
 
 interface LocationsHomeProps {
   userName: string;
   garments: Garment[];
-  customLocations: string[];
+  savedLocations: SavedLocationMeta[];
   onEnterLocation: (location: string) => void;
-  onAddCustomLocation: (name: string) => void;
+  onLocationsChanged: () => void;
   onOpenCaptureForLocation: (location: string) => void;
   onOpenPhoneForLocation: (location: string) => void;
 }
@@ -67,18 +77,24 @@ function getLocationTheme(name: string): {
 export const LocationsHome: React.FC<LocationsHomeProps> = ({
   userName,
   garments,
-  customLocations,
+  savedLocations,
   onEnterLocation,
-  onAddCustomLocation,
+  onLocationsChanged,
   onOpenCaptureForLocation,
   onOpenPhoneForLocation,
 }) => {
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState('');
+  const [newCoverFile, setNewCoverFile] = useState<File | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [uploadingFor, setUploadingFor] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const targetLocRef = useRef<string>('');
 
   const activeGarments = garments.filter((g) => g.status !== 'archiviato');
 
-  // Costruisci elenco ordinato: prima ambienti che contengono già capi, poi i preset e i custom
   const locCounts = new Map<string, Garment[]>();
   for (const g of activeGarments) {
     const loc = g.location || 'Casa Bergamo';
@@ -87,11 +103,16 @@ export const LocationsHome: React.FC<LocationsHomeProps> = ({
     locCounts.set(loc, list);
   }
 
+  const metaByLower = new Map<string, SavedLocationMeta>();
+  for (const meta of savedLocations) {
+    metaByLower.set(meta.name.toLowerCase(), meta);
+  }
+
   const allNames = Array.from(
     new Set([
       ...Array.from(locCounts.keys()),
+      ...savedLocations.map((s) => s.name),
       ...DEFAULT_LOCATIONS,
-      ...customLocations,
     ])
   );
 
@@ -102,18 +123,78 @@ export const LocationsHome: React.FC<LocationsHomeProps> = ({
     return a.localeCompare(b, 'it');
   });
 
-  const handleCreate = (e: React.FormEvent) => {
+  const triggerCoverUpload = (locName: string) => {
+    targetLocRef.current = locName;
+    fileInputRef.current?.click();
+  };
+
+  const handleCoverFileChange = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    const locName = targetLocRef.current;
+    if (!file || !locName) return;
+
+    setUploadingFor(locName);
+    setError(null);
+    try {
+      await api.saveLocation(locName, file);
+      onLocationsChanged();
+    } catch (err) {
+      setError((err as Error).message || 'Errore nel caricamento immagine');
+    } finally {
+      setUploadingFor(null);
+    }
+  };
+
+  const handleRemoveCover = async (id: string) => {
+    setError(null);
+    try {
+      await api.deleteLocationImage(id);
+      onLocationsChanged();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = newName.trim();
     if (!trimmed) return;
-    onAddCustomLocation(trimmed);
-    setNewName('');
-    setAdding(false);
-    onEnterLocation(trimmed);
+    setCreating(true);
+    setError(null);
+    try {
+      await api.saveLocation(trimmed, newCoverFile);
+      onLocationsChanged();
+      setNewName('');
+      setNewCoverFile(null);
+      setAdding(false);
+      onEnterLocation(trimmed);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setCreating(false);
+    }
   };
 
   return (
     <div className="space-y-6">
+      {/* Input file nascosto condiviso per caricare foto copertina di qualsiasi ambiente */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={handleCoverFileChange}
+      />
+
+      {error && (
+        <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-2xl px-4 py-3">
+          {error}
+        </div>
+      )}
+
       {/* Hero Benvenuto */}
       <div className="bg-white rounded-3xl border border-stone-200 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -124,8 +205,9 @@ export const LocationsHome: React.FC<LocationsHomeProps> = ({
             Ciao {userName || 'benvenuto'}, in quale casa o valigia entri oggi?
           </h1>
           <p className="text-xs text-stone-500 mt-1">
-            Seleziona un ambiente per aprire il relativo armadio, generare
-            abbinamenti con i capi disponibili lì o caricare nuove foto.
+            Clicca sull&apos;immagine di un ambiente per entrare nel relativo
+            armadio, oppure aggiungi una foto copertina per riconoscerlo a colpo
+            d&apos;occhio.
           </p>
         </div>
 
@@ -143,38 +225,95 @@ export const LocationsHome: React.FC<LocationsHomeProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {allNames.map((loc) => {
           const items = locCounts.get(loc) || [];
+          const meta = metaByLower.get(loc.toLowerCase());
           const theme = getLocationTheme(loc);
+          const isUploading = uploadingFor === loc;
+
           return (
             <div
               key={loc}
               onClick={() => onEnterLocation(loc)}
               className="group bg-white rounded-3xl border border-stone-200 overflow-hidden shadow-xs hover:shadow-lg hover:border-stone-300 transition cursor-pointer flex flex-col"
             >
-              {/* Banner superiore tematico */}
+              {/* Banner superiore: Foto copertina reale oppure gradiente tematico */}
               <div
-                className={`bg-gradient-to-br ${theme.gradient} text-white p-5 relative overflow-hidden`}
+                className={`relative h-44 overflow-hidden text-white flex flex-col justify-between p-4 ${
+                  meta?.imageUrl ? 'bg-stone-900' : `bg-gradient-to-br ${theme.gradient}`
+                }`}
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="w-10 h-10 rounded-2xl bg-white/15 backdrop-blur-xs flex items-center justify-center">
+                {meta?.imageUrl && (
+                  <>
+                    <img
+                      src={meta.imageUrl}
+                      alt={loc}
+                      className="absolute inset-0 w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-500"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-black/20" />
+                  </>
+                )}
+
+                <div className="relative z-10 flex items-start justify-between gap-2">
+                  <div className="w-9 h-9 rounded-2xl bg-black/25 backdrop-blur-xs flex items-center justify-center">
                     {theme.icon}
                   </div>
-                  <span className="text-[10px] uppercase tracking-wider font-semibold px-2.5 py-1 rounded-full bg-black/20 backdrop-blur-xs">
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={isUploading}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        triggerCoverUpload(loc);
+                      }}
+                      title={
+                        meta?.imageUrl
+                          ? 'Cambia foto ambiente'
+                          : 'Aggiungi foto ambiente'
+                      }
+                      className="px-2.5 py-1 rounded-full bg-black/35 hover:bg-black/60 backdrop-blur-xs text-[11px] font-medium flex items-center gap-1 transition cursor-pointer"
+                    >
+                      {isUploading ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <ImagePlus className="w-3.5 h-3.5" />
+                      )}
+                      {meta?.imageUrl ? 'Cambia foto' : 'Aggiungi foto'}
+                    </button>
+
+                    {meta?.imageUrl && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleRemoveCover(meta.id);
+                        }}
+                        title="Rimuovi foto copertina"
+                        className="p-1.5 rounded-full bg-black/35 hover:bg-red-600/80 backdrop-blur-xs transition cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="relative z-10">
+                  <span className="text-[10px] uppercase tracking-wider font-semibold text-white/80">
                     {theme.badge}
                   </span>
+                  <h2 className="text-xl font-semibold tracking-tight leading-tight">
+                    {loc}
+                  </h2>
+                  <p className="text-xs text-white/85 mt-0.5">
+                    {items.length === 0
+                      ? 'Nessun capo ancora'
+                      : items.length === 1
+                        ? '1 capo catalogato'
+                        : `${items.length} capi catalogati`}
+                  </p>
                 </div>
-                <h2 className="text-lg font-semibold mt-4 tracking-tight">
-                  {loc}
-                </h2>
-                <p className="text-xs text-white/80 mt-0.5">
-                  {items.length === 0
-                    ? 'Nessun capo ancora'
-                    : items.length === 1
-                      ? '1 capo catalogato'
-                      : `${items.length} capi catalogati`}
-                </p>
               </div>
 
-              {/* Anteprima miniature capi */}
+              {/* Anteprima miniature capi + azioni rapide */}
               <div className="p-4 flex-1 flex flex-col justify-between gap-3">
                 {items.length > 0 ? (
                   <div className="grid grid-cols-4 gap-1.5">
@@ -193,7 +332,7 @@ export const LocationsHome: React.FC<LocationsHomeProps> = ({
                     ))}
                   </div>
                 ) : (
-                  <div className="h-20 rounded-2xl border border-dashed border-stone-200 bg-stone-50/70 flex items-center justify-center text-xs text-stone-400">
+                  <div className="h-16 rounded-2xl border border-dashed border-stone-200 bg-stone-50/70 flex items-center justify-center text-xs text-stone-400">
                     Ambiente pronto per i tuoi capi
                   </div>
                 )}
@@ -225,7 +364,7 @@ export const LocationsHome: React.FC<LocationsHomeProps> = ({
                   </div>
 
                   <span className="text-xs font-semibold text-stone-900 group-hover:text-amber-700 flex items-center gap-1 transition">
-                    Entra
+                    Entra nel guardaroba
                     <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                   </span>
                 </div>
@@ -235,7 +374,7 @@ export const LocationsHome: React.FC<LocationsHomeProps> = ({
         })}
 
         {/* Card Nuovo Ambiente */}
-        <div className="bg-white rounded-3xl border-2 border-dashed border-stone-300 hover:border-amber-500 p-5 flex flex-col items-center justify-center text-center min-h-[240px] transition">
+        <div className="bg-white rounded-3xl border-2 border-dashed border-stone-300 hover:border-amber-500 p-5 flex flex-col items-center justify-center text-center min-h-[260px] transition">
           {!adding ? (
             <button
               type="button"
@@ -266,12 +405,29 @@ export const LocationsHome: React.FC<LocationsHomeProps> = ({
                 placeholder="Es. Casa Sardegna, Valigia Parigi..."
                 className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 focus:border-stone-900 focus:outline-none text-sm"
               />
+              <label className="flex items-center gap-2 px-3 py-2 rounded-xl border border-dashed border-stone-300 hover:border-stone-400 bg-stone-50 text-xs text-stone-600 cursor-pointer">
+                <ImagePlus className="w-4 h-4 text-amber-600 shrink-0" />
+                <span className="truncate">
+                  {newCoverFile
+                    ? newCoverFile.name
+                    : 'Foto copertina (opzionale)'}
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) =>
+                    setNewCoverFile(e.target.files?.[0] || null)
+                  }
+                />
+              </label>
               <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     setAdding(false);
                     setNewName('');
+                    setNewCoverFile(null);
                   }}
                   className="flex-1 py-2 rounded-xl border border-stone-200 text-xs text-stone-600 cursor-pointer"
                 >
@@ -279,9 +435,10 @@ export const LocationsHome: React.FC<LocationsHomeProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2 rounded-xl bg-stone-900 text-white text-xs font-semibold cursor-pointer"
+                  disabled={creating}
+                  className="flex-1 py-2 rounded-xl bg-stone-900 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                 >
-                  Crea ed entra
+                  {creating ? 'Salvataggio...' : 'Crea ed entra'}
                 </button>
               </div>
             </form>

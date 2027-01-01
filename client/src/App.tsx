@@ -16,7 +16,10 @@ import { AccountModal } from './components/AccountModal';
 import { AuthScreen } from './components/AuthScreen';
 import { CaptureModal } from './components/CaptureModal';
 import { GarmentDetailModal } from './components/GarmentDetailModal';
-import { LocationsHome } from './components/LocationsHome';
+import {
+  LocationsHome,
+  type SavedLocationMeta,
+} from './components/LocationsHome';
 import { MobileUploadPage } from './components/MobileUploadPage';
 import { OutfitStudio } from './components/OutfitStudio';
 import { PhoneBridgeModal } from './components/PhoneBridgeModal';
@@ -51,14 +54,7 @@ function AuthenticatedApp() {
   const [authChecked, setAuthChecked] = useState(false);
   const [tab, setTab] = useState<TabId>('home');
   const [activeLocation, setActiveLocation] = useState<string>('all');
-  const [customLocations, setCustomLocations] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem('guardaroba_custom_locations');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [savedLocations, setSavedLocations] = useState<SavedLocationMeta[]>([]);
   const [garments, setGarments] = useState<Garment[]>([]);
   const [savedOutfits, setSavedOutfits] = useState<SavedOutfit[]>([]);
   const [selectedGarment, setSelectedGarment] = useState<Garment | null>(null);
@@ -99,12 +95,14 @@ function AuthenticatedApp() {
 
   const loadData = async () => {
     try {
-      const [gRes, oRes] = await Promise.all([
+      const [gRes, oRes, lRes] = await Promise.all([
         api.listGarments({ includeArchived: 'true' }),
         api.listOutfits(),
+        api.listLocations(),
       ]);
       setGarments(gRes.garments);
       setSavedOutfits(oRes.outfits);
+      setSavedLocations(lRes.locations);
       setUsage((prev) => ({
         ...prev,
         garmentCount: gRes.garments.length,
@@ -136,19 +134,6 @@ function AuthenticatedApp() {
     setLockedIds((prev) =>
       prev.includes(g.id) ? prev.filter((id) => id !== g.id) : [...prev, g.id]
     );
-  };
-
-  const handleAddCustomLocation = (name: string) => {
-    setCustomLocations((prev) => {
-      if (prev.some((x) => x.toLowerCase() === name.toLowerCase())) return prev;
-      const next = [...prev, name];
-      try {
-        localStorage.setItem('guardaroba_custom_locations', JSON.stringify(next));
-      } catch {
-        // ignore storage errors
-      }
-      return next;
-    });
   };
 
   const handleEnterLocation = (loc: string) => {
@@ -280,9 +265,9 @@ function AuthenticatedApp() {
           <LocationsHome
             userName={user.name || user.email.split('@')[0]}
             garments={garments}
-            customLocations={customLocations}
+            savedLocations={savedLocations}
             onEnterLocation={handleEnterLocation}
-            onAddCustomLocation={handleAddCustomLocation}
+            onLocationsChanged={loadData}
             onOpenCaptureForLocation={(loc) => {
               setModalLocation(loc);
               setCaptureOpen(true);
