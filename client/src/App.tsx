@@ -16,18 +16,25 @@ import { AccountModal } from './components/AccountModal';
 import { AuthScreen } from './components/AuthScreen';
 import { CaptureModal } from './components/CaptureModal';
 import { GarmentDetailModal } from './components/GarmentDetailModal';
+import { JoinSharedLocationsPage } from './components/JoinSharedLocationsPage';
 import {
   LocationsHome,
   type SavedLocationMeta,
+  type SharedWithMeLocation,
 } from './components/LocationsHome';
 import { MobileUploadPage } from './components/MobileUploadPage';
 import { OutfitStudio } from './components/OutfitStudio';
 import { PhoneBridgeModal } from './components/PhoneBridgeModal';
+import { SharedLocationWardrobeView } from './components/SharedLocationWardrobeView';
 import { SharedOutfitPage } from './components/SharedOutfitPage';
+import {
+  ShareLocationsModal,
+  type MyLocationShare,
+} from './components/ShareLocationsModal';
 import { SuperAdminPanel } from './components/SuperAdminPanel';
 import { WardrobeGrid } from './components/WardrobeGrid';
 import { WeeklyCalendar } from './components/WeeklyCalendar';
-import type { Garment, SavedOutfit, User, UserUsage } from './types';
+import { DEFAULT_LOCATIONS, type Garment, type SavedOutfit, type User, type UserUsage } from './types';
 
 type TabId = 'home' | 'wardrobe' | 'studio' | 'calendar' | 'admin';
 
@@ -40,6 +47,10 @@ export function App() {
   const mobileUploadMatch = pathname.match(/^\/mobile-upload\/([^/]+)$/);
   if (mobileUploadMatch) {
     return <MobileUploadPage token={decodeURIComponent(mobileUploadMatch[1])} />;
+  }
+  const joinMatch = pathname.match(/^\/join\/([^/]+)$/);
+  if (joinMatch) {
+    return <JoinSharedLocationsPage token={decodeURIComponent(joinMatch[1])} />;
   }
 
   return <AuthenticatedApp />;
@@ -55,6 +66,14 @@ function AuthenticatedApp() {
   const [tab, setTab] = useState<TabId>('home');
   const [activeLocation, setActiveLocation] = useState<string>('all');
   const [savedLocations, setSavedLocations] = useState<SavedLocationMeta[]>([]);
+  const [myShares, setMyShares] = useState<MyLocationShare[]>([]);
+  const [sharedWithMe, setSharedWithMe] = useState<SharedWithMeLocation[]>([]);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [shareModalInitialLoc, setShareModalInitialLoc] = useState<
+    string | undefined
+  >(undefined);
+  const [activeSharedView, setActiveSharedView] =
+    useState<SharedWithMeLocation | null>(null);
   const [garments, setGarments] = useState<Garment[]>([]);
   const [savedOutfits, setSavedOutfits] = useState<SavedOutfit[]>([]);
   const [selectedGarment, setSelectedGarment] = useState<Garment | null>(null);
@@ -95,14 +114,17 @@ function AuthenticatedApp() {
 
   const loadData = async () => {
     try {
-      const [gRes, oRes, lRes] = await Promise.all([
+      const [gRes, oRes, lRes, sRes] = await Promise.all([
         api.listGarments({ includeArchived: 'true' }),
         api.listOutfits(),
         api.listLocations(),
+        api.listLocationShares(),
       ]);
       setGarments(gRes.garments);
       setSavedOutfits(oRes.outfits);
       setSavedLocations(lRes.locations);
+      setMyShares(sRes.myShares);
+      setSharedWithMe(sRes.sharedWithMe);
       setUsage((prev) => ({
         ...prev,
         garmentCount: gRes.garments.length,
@@ -261,12 +283,32 @@ function AuthenticatedApp() {
 
       {/* Main Content */}
       <main className="max-w-6xl mx-auto px-4 py-5">
-        {tab === 'home' && (
+        {tab === 'home' && activeSharedView && (
+          <SharedLocationWardrobeView
+            shareId={activeSharedView.shareId}
+            locationName={activeSharedView.locationName}
+            ownerName={activeSharedView.ownerName}
+            onBack={() => setActiveSharedView(null)}
+          />
+        )}
+
+        {tab === 'home' && !activeSharedView && (
           <LocationsHome
             userName={user.name || user.email.split('@')[0]}
             garments={garments}
             savedLocations={savedLocations}
+            sharedWithMe={sharedWithMe}
+            myShareCount={myShares.length}
             onEnterLocation={handleEnterLocation}
+            onEnterSharedLocation={(item) => setActiveSharedView(item)}
+            onOpenShareModal={(loc) => {
+              setShareModalInitialLoc(loc);
+              setShareModalOpen(true);
+            }}
+            onLeaveShared={async (shareId) => {
+              await api.leaveLocationShare(shareId);
+              loadData();
+            }}
             onLocationsChanged={loadData}
             onOpenCaptureForLocation={(loc) => {
               setModalLocation(loc);
@@ -369,6 +411,22 @@ function AuthenticatedApp() {
           defaultLocation={modalLocation}
           onClose={() => setPhoneBridgeOpen(false)}
           onSyncGarments={loadData}
+        />
+      )}
+
+      {shareModalOpen && (
+        <ShareLocationsModal
+          availableLocations={Array.from(
+            new Set([
+              ...garments.map((g) => g.location).filter(Boolean),
+              ...savedLocations.map((l) => l.name),
+              ...DEFAULT_LOCATIONS,
+            ])
+          )}
+          initialSelectedLocation={shareModalInitialLoc}
+          myShares={myShares}
+          onClose={() => setShareModalOpen(false)}
+          onSharesChanged={loadData}
         />
       )}
 

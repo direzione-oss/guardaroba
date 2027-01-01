@@ -76,11 +76,12 @@ export const api = {
     email: string,
     password: string,
     name: string,
-    inviteCode = ''
+    inviteCode = '',
+    shareToken = ''
   ) =>
     request<{ user: User; usage: UserUsage }>('/api/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ email, password, name, inviteCode }),
+      body: JSON.stringify({ email, password, name, inviteCode, shareToken }),
     }),
 
   logout: () =>
@@ -185,6 +186,84 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ name, moveTo }),
     }),
+
+  listLocationShares: () =>
+    request<{
+      myShares: Array<{
+        id: string;
+        token: string;
+        joinPath: string;
+        label: string;
+        locations: string[];
+        permission: 'view' | 'edit';
+        createdAt: string;
+        members: Array<{ id: string; name: string; email: string }>;
+      }>;
+      sharedWithMe: Array<{
+        shareId: string;
+        ownerId: string;
+        ownerName: string;
+        locationName: string;
+        permission: 'view' | 'edit';
+        garmentCount: number;
+        coverUrl: string | null;
+      }>;
+    }>('/api/location-shares'),
+
+  createLocationShare: (payload: {
+    label: string;
+    locations: string[];
+    permission: 'view' | 'edit';
+  }) =>
+    request<{
+      share: {
+        id: string;
+        token: string;
+        joinPath: string;
+        label: string;
+        locations: string[];
+        permission: 'view' | 'edit';
+      };
+    }>('/api/location-shares', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getLocationShareInvite: (token: string) =>
+    request<{
+      invite: {
+        ownerName: string;
+        label: string;
+        locations: string[];
+        permission: 'view' | 'edit';
+      };
+    }>(`/api/location-shares/invite/${encodeURIComponent(token)}`),
+
+  acceptLocationShareInvite: (token: string) =>
+    request<{ ok: boolean; locations: string[] }>(
+      `/api/location-shares/invite/${encodeURIComponent(token)}/accept`,
+      { method: 'POST' }
+    ),
+
+  getSharedLocationGarments: (shareId: string, locationName: string) =>
+    request<{
+      garments: Garment[];
+      ownerName: string;
+      permission: 'view' | 'edit';
+    }>(
+      `/api/location-shares/${encodeURIComponent(shareId)}/garments?location=${encodeURIComponent(locationName)}`
+    ),
+
+  revokeLocationShare: (id: string) =>
+    request<{ ok: boolean }>(`/api/location-shares/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  leaveLocationShare: (id: string) =>
+    request<{ ok: boolean }>(
+      `/api/location-shares/${encodeURIComponent(id)}/leave`,
+      { method: 'DELETE' }
+    ),
 
   generateOutfits: (payload: {
     mode: OutfitMode;

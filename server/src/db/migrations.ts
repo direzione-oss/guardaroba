@@ -151,6 +151,30 @@ const MIGRATIONS: Migration[] = [
       `CREATE INDEX IF NOT EXISTS idx_wardrobe_locations_user ON wardrobe_locations(user_id)`,
     ],
   },
+  {
+    version: 6,
+    name: 'add_location_sharing',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS location_shares (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        token TEXT NOT NULL UNIQUE,
+        label TEXT NOT NULL DEFAULT 'Condivisione famiglia',
+        locations_json TEXT NOT NULL DEFAULT '[]',
+        permission TEXT NOT NULL DEFAULT 'view' CHECK (permission IN ('view', 'edit')),
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_location_shares_owner ON location_shares(owner_id)`,
+      `CREATE TABLE IF NOT EXISTS location_share_members (
+        share_id TEXT NOT NULL REFERENCES location_shares(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (share_id, user_id)
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_location_share_members_user ON location_share_members(user_id)`,
+    ],
+  },
 ];
 
 export async function runMigrations(db: DbPool): Promise<void> {

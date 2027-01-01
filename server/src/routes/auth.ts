@@ -17,6 +17,7 @@ const registerSchema = z.object({
     .max(128),
   name: z.string().trim().max(100).optional().default(''),
   inviteCode: z.string().trim().max(120).optional().default(''),
+  shareToken: z.string().trim().max(120).optional().default(''),
 });
 
 const loginSchema = z.object({
@@ -95,14 +96,26 @@ export function registerAuthRoutes(
       const email = parsed.data.email.toLowerCase();
       const isSuper = isSuperAdminEmail(email, config);
 
-      if (!settings.registrationsEnabled && !isSuper) {
+      // Se l'utente si registra tramite un link invito di famiglia (/join/:token) valido, consenti l'accesso
+      let validFamilyShareId: string | null = null;
+      if (parsed.data.shareToken) {
+        const sRes = await db.query<{ id: string }>(
+          'SELECT id FROM location_shares WHERE token = $1 AND is_active = TRUE',
+          [parsed.data.shareToken]
+        );
+        if (sRes.rows[0]) {
+          validFamilyShareId = sRes.rows[0].id;
+        }
+      }
+
+      if (!settings.registrationsEnabled && !isSuper && !validFamilyShareId) {
         return reply.code(403).send({
           error:
             'Le nuove registrazioni sono temporaneamente disabilitate dall amministratore.',
         });
       }
 
-      if (settings.inviteCode && !isSuper) {
+      if (settings.inviteCode && !isSuper && !validFamilyShareId) {
         const provided = parsed.data.inviteCode || '';
         if (!timingSafeMatch(provided, settings.inviteCode)) {
           return reply
@@ -129,6 +142,13 @@ export function registerAuthRoutes(
         'INSERT INTO users (id, email, name, password_hash, last_login_at) VALUES ($1, $2, $3, $4, NOW())',
         [id, email, name, passwordHash]
       );
+
+      if (validFamilyShareId) {
+        await db.query(
+          'INSERT INTO location_share_members (share_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+          [validFamilyShareId, id]
+        );
+      }
 
       setSessionCookie(reply, { id, email, tv: 1 }, config);
       return reply.code(201).send({

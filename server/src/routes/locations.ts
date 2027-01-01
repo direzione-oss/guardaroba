@@ -11,6 +11,7 @@ import {
   resolveSafeUploadPath,
   validateUploadMetadata,
 } from '../services/storage.js';
+import { canUserAccessGarmentViaShare } from './locationShares.js';
 
 interface LocationRow {
   id: string;
@@ -310,18 +311,34 @@ export function registerLocationRoutes(
     }
   );
 
-  // Serving autenticato della foto copertina dell'ambiente (isolato per user_id)
+  // Serving autenticato della foto copertina dell'ambiente (proprietario o familiare con cui è condiviso)
   app.get<{ Params: { id: string } }>(
     '/api/locations/:id/image',
     { preHandler: [requireAuth] },
     async (request, reply) => {
-      const res = await db.query<{ image_path: string }>(
-        'SELECT image_path FROM wardrobe_locations WHERE id = $1 AND user_id = $2',
-        [request.params.id, request.authUser!.id]
+      const res = await db.query<{
+        user_id: string;
+        name: string;
+        image_path: string;
+      }>(
+        'SELECT user_id, name, image_path FROM wardrobe_locations WHERE id = $1',
+        [request.params.id]
       );
       const row = res.rows[0];
       if (!row || !row.image_path) {
         return reply.code(404).send({ error: 'Immagine ambiente non trovata' });
+      }
+      const viewerId = request.authUser!.id;
+      if (row.user_id !== viewerId) {
+        const sharedOk = await canUserAccessGarmentViaShare(
+          db,
+          viewerId,
+          row.user_id,
+          row.name
+        );
+        if (!sharedOk) {
+          return reply.code(404).send({ error: 'Immagine ambiente non trovata' });
+        }
       }
       const absPath = resolveSafeUploadPath(config.uploadDir, row.image_path);
       if (!absPath) {

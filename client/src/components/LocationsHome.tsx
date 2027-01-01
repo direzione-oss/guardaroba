@@ -16,6 +16,8 @@ import {
   Pencil,
   Check,
   X,
+  Users,
+  Share2,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { DEFAULT_LOCATIONS, type Garment } from '../types';
@@ -26,11 +28,26 @@ export interface SavedLocationMeta {
   imageUrl: string | null;
 }
 
+export interface SharedWithMeLocation {
+  shareId: string;
+  ownerId: string;
+  ownerName: string;
+  locationName: string;
+  permission: 'view' | 'edit';
+  garmentCount: number;
+  coverUrl: string | null;
+}
+
 interface LocationsHomeProps {
   userName: string;
   garments: Garment[];
   savedLocations: SavedLocationMeta[];
+  sharedWithMe: SharedWithMeLocation[];
+  myShareCount: number;
   onEnterLocation: (location: string) => void;
+  onEnterSharedLocation: (item: SharedWithMeLocation) => void;
+  onOpenShareModal: (initialLocation?: string) => void;
+  onLeaveShared: (shareId: string) => void;
   onLocationsChanged: () => void;
   onOpenCaptureForLocation: (location: string) => void;
   onOpenPhoneForLocation: (location: string) => void;
@@ -81,7 +98,12 @@ export const LocationsHome: React.FC<LocationsHomeProps> = ({
   userName,
   garments,
   savedLocations,
+  sharedWithMe,
+  myShareCount,
   onEnterLocation,
+  onEnterSharedLocation,
+  onOpenShareModal,
+  onLeaveShared,
   onLocationsChanged,
   onOpenCaptureForLocation,
   onOpenPhoneForLocation,
@@ -283,14 +305,26 @@ export const LocationsHome: React.FC<LocationsHomeProps> = ({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => onEnterLocation('all')}
-          className="shrink-0 px-4 py-2.5 rounded-2xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
-        >
-          <Layers className="w-4 h-4 text-amber-300" />
-          Tutti gli ambienti ({activeGarments.length})
-        </button>
+        <div className="flex flex-wrap gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => onOpenShareModal()}
+            className="px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Users className="w-4 h-4" />
+            Condividi con famiglia
+            {myShareCount > 0 ? ` (${myShareCount})` : ''}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onEnterLocation('all')}
+            className="px-4 py-2.5 rounded-2xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Layers className="w-4 h-4 text-amber-300" />
+            Tutti ({activeGarments.length})
+          </button>
+        </div>
       </div>
 
       {/* Griglia Card Ambienti */}
@@ -472,6 +506,17 @@ export const LocationsHome: React.FC<LocationsHomeProps> = ({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
+                        onOpenShareModal(loc);
+                      }}
+                      title={`Condividi ${loc} con parenti`}
+                      className="p-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 cursor-pointer"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
                         setEditingLoc(loc);
                         setRenameDraft(loc);
                       }}
@@ -575,6 +620,87 @@ export const LocationsHome: React.FC<LocationsHomeProps> = ({
           )}
         </div>
       </div>
+
+      {/* Sezione Ambienti Condivisi con me da moglie/figli/parenti */}
+      {sharedWithMe.length > 0 && (
+        <div className="space-y-3 pt-2">
+          <div className="flex items-center gap-2">
+            <Users className="w-4 h-4 text-emerald-600" />
+            <h2 className="text-sm font-semibold text-stone-900">
+              Ambienti condivisi con me ({sharedWithMe.length})
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {sharedWithMe.map((item) => {
+              const theme = getLocationTheme(item.locationName);
+              return (
+                <div
+                  key={`${item.shareId}-${item.locationName}`}
+                  onClick={() => onEnterSharedLocation(item)}
+                  className="group bg-white rounded-3xl border border-emerald-200/80 overflow-hidden shadow-xs hover:shadow-lg transition cursor-pointer flex flex-col"
+                >
+                  <div
+                    className={`relative h-36 overflow-hidden text-white flex flex-col justify-between p-4 ${
+                      item.coverUrl
+                        ? 'bg-stone-900'
+                        : `bg-gradient-to-br ${theme.gradient}`
+                    }`}
+                  >
+                    {item.coverUrl && (
+                      <>
+                        <img
+                          src={item.coverUrl}
+                          alt={item.locationName}
+                          className="absolute inset-0 w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-500"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-black/20" />
+                      </>
+                    )}
+                    <div className="relative z-10 flex items-center justify-between">
+                      <span className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/85 text-white">
+                        Di {item.ownerName}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (
+                            window.confirm(
+                              `Rimuovere gli ambienti condivisi da ${item.ownerName}?`
+                            )
+                          ) {
+                            onLeaveShared(item.shareId);
+                          }
+                        }}
+                        title="Abbandona condivisione"
+                        className="p-1.5 rounded-full bg-black/35 hover:bg-red-600/80 text-white cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <div className="relative z-10">
+                      <h3 className="text-lg font-semibold leading-tight">
+                        {item.locationName}
+                      </h3>
+                      <p className="text-xs text-white/85">
+                        {item.garmentCount} capi •{' '}
+                        {item.permission === 'edit'
+                          ? 'Collaborativo'
+                          : 'Sola lettura'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="px-4 py-3 flex items-center justify-between text-xs font-semibold text-stone-800 group-hover:text-emerald-700">
+                    <span>Apri guardaroba condiviso</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
