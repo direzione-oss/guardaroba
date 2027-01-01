@@ -377,6 +377,7 @@ function AuthenticatedApp() {
           user={user}
           usage={usage}
           onClose={() => setAccountOpen(false)}
+          onUserUpdated={(updated) => setUser(updated)}
           onAccountDeleted={() => {
             setUser(null);
             setGarments([]);

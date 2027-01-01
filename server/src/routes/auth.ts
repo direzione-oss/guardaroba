@@ -28,6 +28,17 @@ const deleteAccountSchema = z.object({
   password: z.string().min(1, 'Inserisci la tua password per confermare'),
 });
 
+const updateProfileSchema = z.object({
+  name: z.string().trim().min(1, 'Il nome è obbligatorio').max(100).optional(),
+  email: z.string().trim().email('Email non valida').max(200).optional(),
+  currentPassword: z.string().optional(),
+  newPassword: z
+    .string()
+    .min(8, 'La nuova password deve avere almeno 8 caratteri')
+    .max(128)
+    .optional(),
+});
+
 function setSessionCookie(
   reply: FastifyReply,
   user: { id: string; email: string; tv?: number },
@@ -218,6 +229,95 @@ export function registerAuthRoutes(
       },
     };
   });
+
+  // Modifica dati account: nome/cognome, email e opzionalmente password
+  app.patch(
+    '/api/auth/profile',
+    { preHandler: [requireAuth], config: authRateLimit },
+    async (request, reply) => {
+      const parsed = updateProfileSchema.safeParse(request.body || {});
+      if (!parsed.success) {
+        return reply
+          .code(400)
+          .send({ error: parsed.error.issues[0]?.message || 'Dati non validi' });
+      }
+
+      const userId = request.authUser!.id;
+      const curRes = await db.query<{
+        id: string;
+        email: string;
+        name: string;
+        password_hash: string;
+        token_version: number;
+      }>(
+        'SELECT id, email, name, password_hash, token_version FROM users WHERE id = $1',
+        [userId]
+      );
+      const current = curRes.rows[0];
+      if (!current) {
+        return reply.code(404).send({ error: 'Account non trovato' });
+      }
+
+      const d = parsed.data;
+      let nextName = current.name;
+      let nextEmail = current.email;
+      let nextHash = current.password_hash;
+      let nextTv = Number(current.token_version || 1);
+      let refreshCookie = false;
+
+      if (d.name !== undefined) {
+        nextName = d.name;
+      }
+
+      if (d.email !== undefined && d.email.toLowerCase() !== current.email.toLowerCase()) {
+        const emailLower = d.email.toLowerCase();
+        const taken = await db.query<{ id: string }>(
+          'SELECT id FROM users WHERE LOWER(email) = LOWER($1) AND id != $2',
+          [emailLower, userId]
+        );
+        if (taken.rows.length > 0) {
+          return reply
+            .code(409)
+            .send({ error: 'Questa email è già utilizzata da un altro account' });
+        }
+        nextEmail = emailLower;
+        refreshCookie = true;
+      }
+
+      if (d.newPassword) {
+        if (!d.currentPassword) {
+          return reply.code(400).send({
+            error: 'Inserisci la password attuale per impostarne una nuova',
+          });
+        }
+        const ok = await verifyPassword(d.currentPassword, current.password_hash);
+        if (!ok) {
+          return reply.code(401).send({ error: 'Password attuale non corretta' });
+        }
+        nextHash = await hashPassword(d.newPassword);
+        nextTv += 1;
+        refreshCookie = true;
+      }
+
+      await db.query(
+        'UPDATE users SET name = $1, email = $2, password_hash = $3, token_version = $4 WHERE id = $5',
+        [nextName, nextEmail, nextHash, nextTv, userId]
+      );
+
+      if (refreshCookie) {
+        setSessionCookie(reply, { id: userId, email: nextEmail, tv: nextTv }, config);
+      }
+
+      return {
+        user: {
+          id: userId,
+          email: nextEmail,
+          name: nextName,
+          isSuperAdmin: isSuperAdminEmail(nextEmail, config),
+        },
+      };
+    }
+  );
 
   app.delete(
     '/api/auth/account',

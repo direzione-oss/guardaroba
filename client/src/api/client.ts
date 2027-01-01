@@ -86,6 +86,17 @@ export const api = {
   logout: () =>
     request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
 
+  updateProfile: (patch: {
+    name?: string;
+    email?: string;
+    currentPassword?: string;
+    newPassword?: string;
+  }) =>
+    request<{ user: User }>('/api/auth/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+
   deleteAccount: (password: string) =>
     request<{ ok: boolean }>('/api/auth/account', {
       method: 'DELETE',
