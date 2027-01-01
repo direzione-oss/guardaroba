@@ -18,6 +18,8 @@ import {
   MessageCircle,
   Link2Off,
   Plus,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { ImageLightbox } from './ImageLightbox';
@@ -60,17 +62,35 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
   const [gaps, setGaps] = useState<GapAnalysisItem[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   const [showLockPicker, setShowLockPicker] = useState(false);
-  const [matchingOutfitId, setMatchingOutfitId] = useState<string | null>(null);
+  const [matchingState, setMatchingState] = useState<{
+    outfitId: string;
+    initialCategory?: string;
+    replaceGarmentId?: string | null;
+  } | null>(null);
   const [lightbox, setLightbox] = useState<{
     src: string;
     title: string;
     subtitle?: string;
   } | null>(null);
 
-  const handleAddGarmentToGenerated = (outfitId: string, garment: Garment) => {
+  const handleAddOrReplaceGarment = (
+    outfitId: string,
+    garment: Garment,
+    replaceId?: string | null
+  ) => {
     setGenerated((prev) =>
       prev.map((o) => {
         if (o.id !== outfitId) return o;
+        if (replaceId) {
+          return {
+            ...o,
+            items: o.items.map((i) =>
+              i.garment.id === replaceId
+                ? { slot: garment.category, garment }
+                : i
+            ),
+          };
+        }
         if (o.items.some((i) => i.garment.id === garment.id)) return o;
         return {
           ...o,
@@ -78,7 +98,40 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
         };
       })
     );
-    showToast(`"${garment.title}" aggiunto all'outfit!`);
+    showToast(
+      replaceId
+        ? `Capo sostituito con "${garment.title}"`
+        : `"${garment.title}" aggiunto all'outfit!`
+    );
+  };
+
+  const handleCycleGarment = (
+    outfitId: string,
+    currentGarment: Garment,
+    direction: 1 | -1
+  ) => {
+    const pool = garments.filter(
+      (g) => g.status === 'disponibile' && g.category === currentGarment.category
+    );
+    if (pool.length <= 1) return;
+    const idx = pool.findIndex((g) => g.id === currentGarment.id);
+    const nextIdx = (idx + direction + pool.length) % pool.length;
+    const nextGarment = pool[nextIdx];
+    if (!nextGarment || nextGarment.id === currentGarment.id) return;
+
+    setGenerated((prev) =>
+      prev.map((o) => {
+        if (o.id !== outfitId) return o;
+        return {
+          ...o,
+          items: o.items.map((i) =>
+            i.garment.id === currentGarment.id
+              ? { slot: nextGarment.category, garment: nextGarment }
+              : i
+          ),
+        };
+      })
+    );
   };
 
   const handleRemoveGarmentFromGenerated = (
@@ -610,13 +663,59 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
                             </button>
                           )}
                         </div>
-                        <div className="p-1.5">
+                        <div className="p-1.5 space-y-1">
                           <p className="text-[10px] font-medium text-stone-800 truncate">
                             {garment.title}
                           </p>
                           <p className="text-[9px] text-stone-400 truncate">
                             {CATEGORY_LABELS[slot as keyof typeof CATEGORY_LABELS] || slot}
                           </p>
+                          {(() => {
+                            const pool = availableGarments.filter(
+                              (g) => g.category === garment.category
+                            );
+                            if (pool.length <= 1) return null;
+                            const pos =
+                              pool.findIndex((g) => g.id === garment.id) + 1;
+                            return (
+                              <div className="flex items-center justify-between gap-0.5 pt-1 border-t border-stone-100">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleCycleGarment(outfit.id, garment, -1)
+                                  }
+                                  title="Capo precedente"
+                                  className="p-0.5 rounded hover:bg-stone-100 text-stone-600 cursor-pointer"
+                                >
+                                  <ChevronLeft className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setMatchingState({
+                                      outfitId: outfit.id,
+                                      initialCategory: garment.category,
+                                      replaceGarmentId: garment.id,
+                                    })
+                                  }
+                                  title="Sfoglia tutti i capi disponibili in questa categoria"
+                                  className="text-[10px] font-medium text-amber-800 hover:underline cursor-pointer"
+                                >
+                                  Sfoglia {pos}/{pool.length}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleCycleGarment(outfit.id, garment, 1)
+                                  }
+                                  title="Capo successivo"
+                                  className="p-0.5 rounded hover:bg-stone-100 text-stone-600 cursor-pointer"
+                                >
+                                  <ChevronRight className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            );
+                          })()}
                         </div>
                       </div>
                     ))}
@@ -624,7 +723,7 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
                     {/* Tile rapida per cercare e aggiungere un capo da abbinare (es. camicia) */}
                     <button
                       type="button"
-                      onClick={() => setMatchingOutfitId(outfit.id)}
+                      onClick={() => setMatchingState({ outfitId: outfit.id })}
                       className="min-h-[120px] rounded-xl border-2 border-dashed border-stone-300 hover:border-amber-500 hover:bg-amber-50/50 bg-white/70 flex flex-col items-center justify-center gap-1.5 p-2 text-stone-500 hover:text-amber-900 transition cursor-pointer"
                     >
                       <span className="w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center">
@@ -652,7 +751,7 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => setMatchingOutfitId(outfit.id)}
+                        onClick={() => setMatchingState({ outfitId: outfit.id })}
                         className="px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 hover:bg-amber-100 text-amber-950 text-xs font-medium flex items-center gap-1 cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />
@@ -837,15 +936,17 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
           )}
         </div>
       )}
-      {/* Modale ricerca capo da abbinare */}
-      {matchingOutfitId &&
-        generated.find((o) => o.id === matchingOutfitId) && (
+      {/* Modale ricerca/sfoglia capo da abbinare o sostituire */}
+      {matchingState &&
+        generated.find((o) => o.id === matchingState.outfitId) && (
           <MatchGarmentModal
-            outfit={generated.find((o) => o.id === matchingOutfitId)!}
+            outfit={generated.find((o) => o.id === matchingState.outfitId)!}
             occasion={occasion}
-            onClose={() => setMatchingOutfitId(null)}
-            onAddGarment={(g) =>
-              handleAddGarmentToGenerated(matchingOutfitId, g)
+            initialCategory={matchingState.initialCategory}
+            replaceGarmentId={matchingState.replaceGarmentId}
+            onClose={() => setMatchingState(null)}
+            onAddGarment={(g, replaceId) =>
+              handleAddOrReplaceGarment(matchingState.outfitId, g, replaceId)
             }
           />
         )}

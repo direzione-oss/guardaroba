@@ -12,8 +12,10 @@ import {
 interface MatchGarmentModalProps {
   outfit: GeneratedOutfit;
   occasion: OccasionType;
+  initialCategory?: string;
+  replaceGarmentId?: string | null;
   onClose: () => void;
-  onAddGarment: (garment: Garment) => void;
+  onAddGarment: (garment: Garment, replaceId?: string | null) => void;
 }
 
 const QUICK_SEARCHES = [
@@ -28,11 +30,13 @@ const QUICK_SEARCHES = [
 export const MatchGarmentModal: React.FC<MatchGarmentModalProps> = ({
   outfit,
   occasion,
+  initialCategory = 'all',
+  replaceGarmentId = null,
   onClose,
   onAddGarment,
 }) => {
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('all');
+  const [category, setCategory] = useState(initialCategory);
   const [loading, setLoading] = useState(true);
   const [matches, setMatches] = useState<
     Array<{ garment: Garment; matchScore: number; reason: string }>
@@ -76,7 +80,9 @@ export const MatchGarmentModal: React.FC<MatchGarmentModalProps> = ({
           <div>
             <h2 className="text-base font-semibold text-stone-900 flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-amber-600" />
-              Cerca capo da abbinare
+              {replaceGarmentId
+                ? 'Sfoglia capi disponibili per sostituire'
+                : 'Cerca capo da abbinare'}
             </h2>
             <p className="text-xs text-stone-500">
               Abbinamento per <strong>{outfit.name}</strong> ({outfit.items.length} capi attuali)
@@ -206,13 +212,15 @@ export const MatchGarmentModal: React.FC<MatchGarmentModalProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        onAddGarment(garment);
+                        onAddGarment(garment, replaceGarmentId);
                         onClose();
                       }}
                       className="mt-auto pt-1.5 inline-flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-xl bg-amber-50 hover:bg-stone-900 hover:text-white text-amber-950 text-[11px] font-medium transition cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      Aggiungi all&apos;outfit
+                      {replaceGarmentId
+                        ? 'Usa questo capo'
+                        : "Aggiungi all'outfit"}
                     </button>
                   </div>
                 </div>
