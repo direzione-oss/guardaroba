@@ -1,0 +1,127 @@
+import type { DbPool } from './connection.js';
+
+interface Migration {
+  version: number;
+  name: string;
+  statements: string[];
+}
+
+const MIGRATIONS: Migration[] = [
+  {
+    version: 1,
+    name: 'initial_postgres_schema',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY,
+        email TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL DEFAULT '',
+        password_hash TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )`,
+      `CREATE TABLE IF NOT EXISTS garments (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        category TEXT NOT NULL CHECK (category IN ('top', 'bottom', 'outerwear', 'shoes', 'accessory', 'one_piece')),
+        subcategory TEXT NOT NULL DEFAULT '',
+        colors_json TEXT NOT NULL DEFAULT '[]',
+        pattern TEXT NOT NULL DEFAULT 'solido' CHECK (pattern IN ('solido', 'righe', 'quadri', 'stampa', 'pois', 'melange')),
+        fabric TEXT NOT NULL DEFAULT 'cotone',
+        weight TEXT NOT NULL DEFAULT 'medio' CHECK (weight IN ('leggero', 'medio', 'pesante')),
+        formality INTEGER NOT NULL DEFAULT 3 CHECK (formality BETWEEN 1 AND 5),
+        seasons_json TEXT NOT NULL DEFAULT '["primavera","autunno"]',
+        occasions_json TEXT NOT NULL DEFAULT '["casual"]',
+        status TEXT NOT NULL DEFAULT 'disponibile' CHECK (status IN ('disponibile', 'in_lavaggio', 'prestato', 'archiviato')),
+        notes TEXT NOT NULL DEFAULT '',
+        image_path TEXT NOT NULL,
+        thumb_path TEXT NOT NULL,
+        image_hash TEXT NOT NULL DEFAULT '',
+        wear_count INTEGER NOT NULL DEFAULT 0,
+        last_worn_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_garments_user ON garments(user_id)`,
+      `CREATE INDEX IF NOT EXISTS idx_garments_user_cat_status ON garments(user_id, category, status)`,
+      `CREATE INDEX IF NOT EXISTS idx_garments_user_hash ON garments(user_id, image_hash)`,
+      `CREATE TABLE IF NOT EXISTS outfits (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        mode TEXT NOT NULL CHECK (mode IN ('intonato', 'moda')),
+        occasion TEXT NOT NULL DEFAULT 'casual',
+        score REAL NOT NULL DEFAULT 0,
+        explanation TEXT NOT NULL DEFAULT '',
+        is_favorite BOOLEAN NOT NULL DEFAULT TRUE,
+        share_token TEXT UNIQUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_outfits_user ON outfits(user_id)`,
+      `CREATE INDEX IF NOT EXISTS idx_outfits_share_token ON outfits(share_token)`,
+      `CREATE TABLE IF NOT EXISTS outfit_items (
+        outfit_id TEXT NOT NULL REFERENCES outfits(id) ON DELETE CASCADE,
+        garment_id TEXT NOT NULL REFERENCES garments(id) ON DELETE CASCADE,
+        slot TEXT NOT NULL CHECK (slot IN ('top', 'bottom', 'outerwear', 'shoes', 'accessory', 'one_piece')),
+        PRIMARY KEY (outfit_id, garment_id)
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_outfit_items_garment ON outfit_items(garment_id)`,
+      `CREATE TABLE IF NOT EXISTS outfit_feedback (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        outfit_id TEXT REFERENCES outfits(id) ON DELETE SET NULL,
+        garment_ids_json TEXT NOT NULL DEFAULT '[]',
+        mode TEXT NOT NULL DEFAULT 'intonato',
+        action TEXT NOT NULL CHECK (action IN ('like', 'save', 'skip', 'hide')),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_feedback_user ON outfit_feedback(user_id, action)`,
+      `CREATE TABLE IF NOT EXISTS scheduled_outfits (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        date TEXT NOT NULL,
+        outfit_id TEXT NOT NULL REFERENCES outfits(id) ON DELETE CASCADE,
+        status TEXT NOT NULL DEFAULT 'planned' CHECK (status IN ('planned', 'worn', 'skipped')),
+        notes TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE(user_id, date)
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_scheduled_user_date ON scheduled_outfits(user_id, date)`,
+      `CREATE TABLE IF NOT EXISTS mobile_upload_tokens (
+        token TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        expires_at TIMESTAMPTZ NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_mobile_tokens_user ON mobile_upload_tokens(user_id)`,
+    ],
+  },
+];
+
+export async function runMigrations(db: DbPool): Promise<void> {
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version INTEGER PRIMARY KEY,
+      name TEXT NOT NULL,
+      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  const res = await db.query<{ version: number }>(
+    'SELECT version FROM schema_migrations'
+  );
+  const applied = new Set(res.rows.map((r) => Number(r.version)));
+
+  for (const migration of MIGRATIONS) {
+    if (applied.has(migration.version)) continue;
+
+    await db.withTransaction(async (client) => {
+      for (const stmt of migration.statements) {
+        await client.query(stmt);
+      }
+      await client.query(
+        'INSERT INTO schema_migrations (version, name) VALUES ($1, $2)',
+        [migration.version, migration.name]
+      );
+    });
+  }
+}

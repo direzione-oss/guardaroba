@@ -1,0 +1,17 @@
+{$APP_DOMAIN::80} {
+  encode zstd gzip
+
+  # Limite dimensione upload (allineato con MAX_UPLOAD_MB + margine multipart)
+  request_body {
+    max_size 25MB
+  }
+
+  header {
+    X-Content-Type-Options nosniff
+    X-Frame-Options DENY
+    Referrer-Policy strict-origin-when-cross-origin
+    -Server
+  }
+
+  reverse_proxy guardaroba:3001
+}

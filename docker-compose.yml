@@ -1,0 +1,78 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: guardaroba-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-guardaroba}
+      POSTGRES_USER: ${POSTGRES_USER:-guardaroba}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cambia-password-postgres}
+    volumes:
+      - ${WARDROBE_PG_DATA:-/var/lib/wardrobe/pgdata}:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-guardaroba} -d ${POSTGRES_DB:-guardaroba}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  guardaroba:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: guardaroba-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      HOST: 0.0.0.0
+      DATABASE_URL: ${DATABASE_URL:-postgresql://guardaroba:cambia-password-postgres@postgres:5432/guardaroba}
+      UPLOAD_DIR: /var/lib/wardrobe/uploads
+      CLIENT_DIST_DIR: /app/client/dist
+    volumes:
+      # File immagini persistenti isolati per user_id
+      - ${WARDROBE_UPLOADS_DIR:-/var/lib/wardrobe/uploads}:/var/lib/wardrobe/uploads
+    expose:
+      - "3001"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Reverse proxy HTTPS automatico (Caddy) con limiti upload configurati
+  caddy:
+    image: caddy:2-alpine
+    container_name: guardaroba-caddy
+    restart: unless-stopped
+    depends_on:
+      guardaroba:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  # Servizio opzionale di rimozione sfondo self-hosted:
+  # avvia con: docker compose --profile bg-removal up -d
+  rembg:
+    image: danielgatis/rembg:latest
+    container_name: guardaroba-rembg
+    profiles: ["bg-removal"]
+    restart: unless-stopped
+    command: s --host 0.0.0.0 --port 5000
+    expose:
+      - "5000"
+
+volumes:
+  caddy_data:
+  caddy_config:

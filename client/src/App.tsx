@@ -1,0 +1,346 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Shirt,
+  Sparkles,
+  Calendar,
+  LogOut,
+  Plus,
+  Smartphone,
+  User as UserIcon,
+} from 'lucide-react';
+import { api } from './api/client';
+import { AccountModal } from './components/AccountModal';
+import { AuthScreen } from './components/AuthScreen';
+import { CaptureModal } from './components/CaptureModal';
+import { GarmentDetailModal } from './components/GarmentDetailModal';
+import { MobileUploadPage } from './components/MobileUploadPage';
+import { OutfitStudio } from './components/OutfitStudio';
+import { PhoneBridgeModal } from './components/PhoneBridgeModal';
+import { SharedOutfitPage } from './components/SharedOutfitPage';
+import { WardrobeGrid } from './components/WardrobeGrid';
+import { WeeklyCalendar } from './components/WeeklyCalendar';
+import type { Garment, SavedOutfit, User, UserUsage } from './types';
+
+type TabId = 'wardrobe' | 'studio' | 'calendar';
+
+export function App() {
+  // Rotte pubbliche dirette (condivisione outfit & upload rapido da cellulare via QR)
+  const pathname = window.location.pathname;
+  const shareMatch = pathname.match(/^\/share\/([^/]+)$/);
+  if (shareMatch) {
+    return <SharedOutfitPage token={decodeURIComponent(shareMatch[1])} />;
+  }
+  const mobileUploadMatch = pathname.match(/^\/mobile-upload\/([^/]+)$/);
+  if (mobileUploadMatch) {
+    return <MobileUploadPage token={decodeURIComponent(mobileUploadMatch[1])} />;
+  }
+
+  return <AuthenticatedApp />;
+}
+
+function AuthenticatedApp() {
+  const [user, setUser] = useState<User | null>(null);
+  const [usage, setUsage] = useState<UserUsage>({
+    garmentCount: 0,
+    maxGarments: 500,
+  });
+  const [authChecked, setAuthChecked] = useState(false);
+  const [tab, setTab] = useState<TabId>('wardrobe');
+  const [garments, setGarments] = useState<Garment[]>([]);
+  const [savedOutfits, setSavedOutfits] = useState<SavedOutfit[]>([]);
+  const [selectedGarment, setSelectedGarment] = useState<Garment | null>(null);
+  const [captureOpen, setCaptureOpen] = useState(false);
+  const [phoneBridgeOpen, setPhoneBridgeOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [lockedIds, setLockedIds] = useState<string[]>([]);
+  const [features, setFeatures] = useState({
+    aiVision: false,
+    serverBgRemoval: false,
+    inviteRequired: false,
+    maxGarmentsPerUser: 500,
+  });
+
+  useEffect(() => {
+    api
+      .health()
+      .then((h) =>
+        setFeatures({
+          aiVision: h.features.aiVision,
+          serverBgRemoval: h.features.serverBgRemoval,
+          inviteRequired: h.features.inviteRequired,
+          maxGarmentsPerUser: h.features.maxGarmentsPerUser,
+        })
+      )
+      .catch(() => {});
+
+    api
+      .me()
+      .then((res) => {
+        setUser(res.user);
+        setUsage(res.usage);
+      })
+      .catch(() => setUser(null))
+      .finally(() => setAuthChecked(true));
+  }, []);
+
+  const loadData = async () => {
+    try {
+      const [gRes, oRes] = await Promise.all([
+        api.listGarments({ includeArchived: 'true' }),
+        api.listOutfits(),
+      ]);
+      setGarments(gRes.garments);
+      setSavedOutfits(oRes.outfits);
+      setUsage((prev) => ({
+        ...prev,
+        garmentCount: gRes.garments.length,
+        maxGarments: features.maxGarmentsPerUser || prev.maxGarments,
+      }));
+    } catch {
+      // handled gracefully
+    }
+  };
+
+  useEffect(() => {
+    if (user) {
+      loadData();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
+
+  const handleLogout = async () => {
+    await api.logout();
+    setUser(null);
+    setGarments([]);
+    setSavedOutfits([]);
+    setLockedIds([]);
+    setAccountOpen(false);
+  };
+
+  const toggleLock = (g: Garment) => {
+    setLockedIds((prev) =>
+      prev.includes(g.id) ? prev.filter((id) => id !== g.id) : [...prev, g.id]
+    );
+  };
+
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-stone-50 text-sm text-stone-500">
+        Caricamento Guardaroba...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <AuthScreen
+        inviteRequired={features.inviteRequired}
+        onSuccess={(u, usg) => {
+          setUser(u);
+          setUsage(usg);
+        }}
+      />
+    );
+  }
+
+  const navItems: Array<{ id: TabId; label: string; icon: React.ReactNode }> = [
+    { id: 'wardrobe', label: 'Guardaroba', icon: <Shirt className="w-4 h-4" /> },
+    { id: 'studio', label: 'Abbinamenti', icon: <Sparkles className="w-4 h-4" /> },
+    { id: 'calendar', label: 'Calendario', icon: <Calendar className="w-4 h-4" /> },
+  ];
+
+  return (
+    <div className="min-h-screen bg-stone-50 pb-20 sm:pb-8">
+      {/* Top Navbar */}
+      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-stone-200/80">
+        <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-stone-900 text-amber-300 flex items-center justify-center">
+              <Shirt className="w-5 h-5" />
+            </div>
+            <div>
+              <span className="font-semibold text-stone-900 tracking-tight block leading-tight">
+                Guardaroba
+              </span>
+              <span className="text-[11px] text-stone-500 block">
+                {garments.filter((g) => g.status !== 'archiviato').length} /{' '}
+                {usage.maxGarments} capi
+              </span>
+            </div>
+          </div>
+
+          {/* Desktop nav */}
+          <nav className="hidden sm:flex items-center gap-1 bg-stone-100 p-1 rounded-2xl">
+            {navItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={`px-4 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 transition cursor-pointer ${
+                  tab === item.id
+                    ? 'bg-white text-stone-900 shadow-xs'
+                    : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                {item.icon}
+                {item.label}
+              </button>
+            ))}
+          </nav>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setPhoneBridgeOpen(true)}
+              title="Carica foto dal cellulare tramite QR Code"
+              className="px-2.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 hover:bg-amber-100 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+            >
+              <Smartphone className="w-4 h-4 text-amber-600" />
+              <span className="hidden md:inline">Da cellulare</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setAccountOpen(true)}
+              title="Profilo, quota e impostazioni account"
+              className="px-2.5 py-2 rounded-xl border border-stone-200 text-stone-700 hover:bg-stone-100 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+            >
+              <UserIcon className="w-4 h-4" />
+              <span className="hidden lg:inline">{user.name || user.email}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Esci"
+              className="p-2 rounded-xl border border-stone-200 text-stone-500 hover:text-stone-900 hover:bg-stone-100 cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="max-w-6xl mx-auto px-4 py-5">
+        {tab === 'wardrobe' && (
+          <WardrobeGrid
+            garments={garments}
+            lockedIds={lockedIds}
+            onToggleLock={toggleLock}
+            onSelectGarment={setSelectedGarment}
+            onOpenCapture={() => setCaptureOpen(true)}
+            onGoToStudioWithLocked={() => setTab('studio')}
+            onRefresh={loadData}
+          />
+        )}
+
+        {tab === 'studio' && (
+          <OutfitStudio
+            garments={garments}
+            lockedIds={lockedIds}
+            onToggleLock={toggleLock}
+            onClearLocks={() => setLockedIds([])}
+            savedOutfits={savedOutfits}
+            onSavedOutfitsChange={loadData}
+          />
+        )}
+
+        {tab === 'calendar' && (
+          <WeeklyCalendar
+            savedOutfits={savedOutfits}
+            onGarmentsUpdated={loadData}
+          />
+        )}
+      </main>
+
+      {/* Mobile Bottom Navigation */}
+      <nav className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-stone-200 px-3 py-2 flex items-center justify-around">
+        {navItems.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setTab(item.id)}
+            className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[11px] font-medium cursor-pointer ${
+              tab === item.id ? 'text-stone-900' : 'text-stone-400'
+            }`}
+          >
+            {item.icon}
+            {item.label}
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => setCaptureOpen(true)}
+          className="flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[11px] font-semibold text-amber-700 cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          Scansiona
+        </button>
+      </nav>
+
+      {/* Modali */}
+      {captureOpen && (
+        <CaptureModal
+          onClose={() => setCaptureOpen(false)}
+          onGarmentCreated={(g) => {
+            setGarments((prev) => [g, ...prev]);
+            setUsage((prev) => ({
+              ...prev,
+              garmentCount: prev.garmentCount + 1,
+            }));
+          }}
+          aiVisionAvailable={features.aiVision}
+          serverBgRemovalAvailable={features.serverBgRemoval}
+        />
+      )}
+
+      {phoneBridgeOpen && (
+        <PhoneBridgeModal
+          onClose={() => setPhoneBridgeOpen(false)}
+          onSyncGarments={loadData}
+        />
+      )}
+
+      {accountOpen && (
+        <AccountModal
+          user={user}
+          usage={usage}
+          onClose={() => setAccountOpen(false)}
+          onAccountDeleted={() => {
+            setUser(null);
+            setGarments([]);
+            setSavedOutfits([]);
+            setAccountOpen(false);
+          }}
+        />
+      )}
+
+      {selectedGarment && (
+        <GarmentDetailModal
+          garment={selectedGarment}
+          onClose={() => setSelectedGarment(null)}
+          onUpdated={(updated) =>
+            setGarments((prev) =>
+              prev.map((g) => (g.id === updated.id ? updated : g))
+            )
+          }
+          onDeleted={(id) => {
+            setGarments((prev) => prev.filter((g) => g.id !== id));
+            setLockedIds((prev) => prev.filter((x) => x !== id));
+            setUsage((prev) => ({
+              ...prev,
+              garmentCount: Math.max(0, prev.garmentCount - 1),
+            }));
+          }}
+          onUseInStudio={(g) => {
+            setLockedIds([g.id]);
+            setTab('studio');
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+export default App;

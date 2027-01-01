@@ -1,0 +1,15 @@
+{
+  "name": "guardaroba",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Web app full-stack self-hosted per catalogare il guardaroba e generare abbinamenti moda e cromaticamente intonati",
+  "scripts": {
+    "dev": "concurrently -k -n API,WEB \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "build": "npm --prefix client run build && npm --prefix server run build",
+    "start": "npm --prefix server run start",
+    "test": "npm --prefix server run test"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}
