@@ -14,6 +14,8 @@ import {
   Save,
   ExternalLink,
   Cpu,
+  MapPin,
+  UserMinus,
 } from 'lucide-react';
 import { api } from '../api/client';
 import type { AdminOverview } from '../types';
@@ -126,6 +128,22 @@ export const SuperAdminPanel: React.FC = () => {
     await api.adminRevokeSharedOutfit(outfitId);
     await loadOverview();
     showToast('Link condiviso revocato');
+  };
+
+  const handleDisconnectMember = async (
+    shareId: string,
+    userId: string,
+    email: string
+  ) => {
+    await api.adminDisconnectLocationMember(shareId, userId);
+    await loadOverview();
+    showToast(`${email} scollegato dall'ambiente`);
+  };
+
+  const handleRevokeLocationShare = async (shareId: string) => {
+    await api.adminRevokeLocationShare(shareId);
+    await loadOverview();
+    showToast('Invito condivisione ambienti revocato');
   };
 
   if (loading && !data) {
@@ -300,6 +318,137 @@ export const SuperAdminPanel: React.FC = () => {
               ))}
             </tbody>
           </table>
+        </div>
+      </section>
+
+      {/* Ambienti e Account Collegati */}
+      <section className="bg-white rounded-3xl border border-stone-200 overflow-hidden">
+        <div className="px-5 py-4 border-b border-stone-200 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <MapPin className="w-4 h-4 text-amber-600" />
+            <h2 className="text-sm font-semibold text-stone-900">
+              Ambienti & Account Collegati ({data.locationsOverview?.length || 0})
+            </h2>
+          </div>
+          <span className="text-xs text-stone-500">
+            {data.stats.activeLocationShares || 0} inviti famiglia attivi
+          </span>
+        </div>
+
+        <div className="p-4 space-y-3">
+          {!data.locationsOverview || data.locationsOverview.length === 0 ? (
+            <p className="text-xs text-stone-400 text-center py-4">
+              Nessun ambiente registrato al momento.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {data.locationsOverview.map((loc) => (
+                <div
+                  key={`${loc.ownerId}-${loc.locationName}`}
+                  className="rounded-2xl border border-stone-200 bg-stone-50/60 p-3.5 space-y-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-semibold text-stone-900 flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-amber-600" />
+                        {loc.locationName}
+                      </p>
+                      <p className="text-[11px] text-stone-500">
+                        Proprietario:{' '}
+                        <strong className="text-stone-800">
+                          {loc.ownerName}
+                        </strong>{' '}
+                        ({loc.ownerEmail})
+                      </p>
+                    </div>
+                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-white border border-stone-200 text-stone-700 shrink-0">
+                      {loc.garmentCount} capi
+                    </span>
+                  </div>
+
+                  <div className="pt-2 border-t border-stone-200/70">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-stone-500 mb-1.5">
+                      Account collegati ({loc.connectedAccounts.length})
+                    </p>
+                    {loc.connectedAccounts.length === 0 ? (
+                      <p className="text-[11px] text-stone-400">
+                        Solo proprietario (non condiviso)
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {loc.connectedAccounts.map((acc) => (
+                          <div
+                            key={`${acc.shareId}-${acc.userId}`}
+                            className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-xl border border-stone-200 text-xs"
+                          >
+                            <div className="min-w-0">
+                              <span className="font-medium text-stone-900">
+                                {acc.userName}
+                              </span>{' '}
+                              <span className="text-stone-500 text-[11px]">
+                                ({acc.userEmail})
+                              </span>
+                              <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-medium">
+                                {acc.permission === 'edit'
+                                  ? 'Collaborativo'
+                                  : 'Sola lettura'}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleDisconnectMember(
+                                  acc.shareId,
+                                  acc.userId,
+                                  acc.userEmail
+                                )
+                              }
+                              title="Scollega questo account dall'ambiente"
+                              className="p-1 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 cursor-pointer shrink-0"
+                            >
+                              <UserMinus className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {data.locationShares && data.locationShares.length > 0 && (
+            <div className="pt-3 border-t border-stone-200 space-y-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                Link invito famiglia attivi ({data.locationShares.length})
+              </p>
+              {data.locationShares.map((sh) => (
+                <div
+                  key={sh.id}
+                  className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-white border border-stone-200 text-xs"
+                >
+                  <div>
+                    <span className="font-semibold text-stone-900">
+                      {sh.label}
+                    </span>{' '}
+                    <span className="text-stone-500">
+                      di {sh.ownerName} • Ambienti:{' '}
+                      <strong>{sh.locations.join(', ')}</strong> •{' '}
+                      {sh.members.length} collegati
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRevokeLocationShare(sh.id)}
+                    className="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 text-[11px] font-medium cursor-pointer"
+                  >
+                    Revoca invito
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 

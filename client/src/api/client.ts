@@ -440,6 +440,18 @@ export const api = {
       { method: 'DELETE' }
     ),
 
+  adminRevokeLocationShare: (id: string) =>
+    request<{ ok: boolean }>(
+      `/api/admin/location-shares/${encodeURIComponent(id)}`,
+      { method: 'DELETE' }
+    ),
+
+  adminDisconnectLocationMember: (shareId: string, userId: string) =>
+    request<{ ok: boolean }>(
+      `/api/admin/location-shares/${encodeURIComponent(shareId)}/members/${encodeURIComponent(userId)}`,
+      { method: 'DELETE' }
+    ),
+
   adminUpdateSettings: (patch: {
     registrationsEnabled?: boolean;
     inviteCode?: string;

@@ -45,6 +45,10 @@ export function registerAdminRoutes(
       outfitsByUserRes,
       mobileSessionsRes,
       sharedOutfitsRes,
+      garmentsByLocRes,
+      savedLocsRes,
+      locationSharesRes,
+      shareMembersRes,
       settings,
     ] = await Promise.all([
       db.query<{
@@ -93,6 +97,34 @@ export function registerAdminRoutes(
          WHERE o.share_token IS NOT NULL
          ORDER BY o.created_at DESC`
       ),
+      db.query<{ user_id: string; location: string; cnt: string }>(
+        "SELECT user_id, location, COUNT(*)::text AS cnt FROM garments WHERE status != 'archiviato' GROUP BY user_id, location"
+      ),
+      db.query<{ user_id: string; name: string }>(
+        'SELECT user_id, name FROM wardrobe_locations'
+      ),
+      db.query<{
+        id: string;
+        owner_id: string;
+        label: string;
+        locations_json: string;
+        permission: string;
+        created_at: string | Date;
+      }>(
+        'SELECT id, owner_id, label, locations_json, permission, created_at FROM location_shares WHERE is_active = TRUE ORDER BY created_at DESC'
+      ),
+      db.query<{
+        share_id: string;
+        user_id: string;
+        name: string;
+        email: string;
+        joined_at: string | Date;
+      }>(
+        `SELECT m.share_id, m.user_id, u.name, u.email, m.joined_at
+         FROM location_share_members m
+         JOIN users u ON u.id = m.user_id
+         ORDER BY m.joined_at DESC`
+      ),
       getRuntimeSettings(db, config),
     ]);
 
@@ -130,6 +162,127 @@ export function registerAdminRoutes(
       };
     });
 
+    const userById = new Map(users.map((u) => [u.id, u]));
+
+    // Costruisci mappa ambienti -> proprietario + conteggio capi + account collegati tramite condivisioni
+    const locMap = new Map<
+      string,
+      {
+        ownerId: string;
+        ownerName: string;
+        ownerEmail: string;
+        locationName: string;
+        garmentCount: number;
+        connectedAccounts: Array<{
+          shareId: string;
+          shareLabel: string;
+          permission: string;
+          userId: string;
+          userName: string;
+          userEmail: string;
+          joinedAt: string;
+        }>;
+      }
+    >();
+
+    const ensureLocEntry = (ownerId: string, locName: string) => {
+      const key = `${ownerId}::${locName.toLowerCase()}`;
+      let entry = locMap.get(key);
+      if (!entry) {
+        const owner = userById.get(ownerId);
+        entry = {
+          ownerId,
+          ownerName: owner?.name || owner?.email?.split('@')[0] || 'Utente',
+          ownerEmail: owner?.email || '',
+          locationName: locName,
+          garmentCount: 0,
+          connectedAccounts: [],
+        };
+        locMap.set(key, entry);
+      }
+      return entry;
+    };
+
+    for (const r of garmentsByLocRes.rows) {
+      const entry = ensureLocEntry(r.user_id, r.location || 'Casa');
+      entry.garmentCount += Number(r.cnt || 0);
+    }
+    for (const r of savedLocsRes.rows) {
+      ensureLocEntry(r.user_id, r.name);
+    }
+
+    const membersByShare = new Map<
+      string,
+      Array<{
+        userId: string;
+        userName: string;
+        userEmail: string;
+        joinedAt: string;
+      }>
+    >();
+    for (const m of shareMembersRes.rows) {
+      const list = membersByShare.get(m.share_id) || [];
+      list.push({
+        userId: m.user_id,
+        userName: m.name || m.email.split('@')[0],
+        userEmail: m.email,
+        joinedAt:
+          m.joined_at instanceof Date
+            ? m.joined_at.toISOString()
+            : String(m.joined_at),
+      });
+      membersByShare.set(m.share_id, list);
+    }
+
+    const locationShares = locationSharesRes.rows.map((s) => {
+      let locs: string[] = [];
+      try {
+        locs = JSON.parse(s.locations_json || '[]');
+      } catch {
+        locs = [];
+      }
+      const members = membersByShare.get(s.id) || [];
+      const owner = userById.get(s.owner_id);
+
+      for (const locName of locs) {
+        const entry = ensureLocEntry(s.owner_id, locName);
+        for (const mem of members) {
+          if (
+            !entry.connectedAccounts.some(
+              (c) => c.userId === mem.userId && c.shareId === s.id
+            )
+          ) {
+            entry.connectedAccounts.push({
+              shareId: s.id,
+              shareLabel: s.label,
+              permission: s.permission,
+              ...mem,
+            });
+          }
+        }
+      }
+
+      return {
+        id: s.id,
+        label: s.label,
+        ownerName: owner?.name || owner?.email?.split('@')[0] || 'Utente',
+        ownerEmail: owner?.email || '',
+        locations: locs,
+        permission: s.permission,
+        members,
+        createdAt:
+          s.created_at instanceof Date
+            ? s.created_at.toISOString()
+            : String(s.created_at),
+      };
+    });
+
+    const locationsOverview = Array.from(locMap.values()).sort(
+      (a, b) =>
+        b.connectedAccounts.length - a.connectedAccounts.length ||
+        b.garmentCount - a.garmentCount
+    );
+
     return {
       stats: {
         totalUsers: users.length,
@@ -138,8 +291,11 @@ export function registerAdminRoutes(
         totalOutfits,
         activeMobileSessions: mobileSessionsRes.rows.length,
         activeSharedLinks: sharedOutfitsRes.rows.length,
+        activeLocationShares: locationShares.length,
       },
       users,
+      locationsOverview,
+      locationShares,
       mobileSessions: mobileSessionsRes.rows.map((s) => ({
         token: s.token,
         tokenPreview: `${s.token.slice(0, 6)}...${s.token.slice(-4)}`,
@@ -282,6 +438,34 @@ export function registerAdminRoutes(
       if ((res.rowCount || 0) === 0) {
         return reply.code(404).send({ error: 'Outfit non trovato' });
       }
+      return { ok: true };
+    }
+  );
+
+  // Revoca una condivisione ambienti famiglia
+  app.delete<{ Params: { id: string } }>(
+    '/api/admin/location-shares/:id',
+    guards,
+    async (request, reply) => {
+      const res = await db.query('DELETE FROM location_shares WHERE id = $1', [
+        request.params.id,
+      ]);
+      if ((res.rowCount || 0) === 0) {
+        return reply.code(404).send({ error: 'Condivisione non trovata' });
+      }
+      return { ok: true };
+    }
+  );
+
+  // Scollega un singolo account da una condivisione ambiente
+  app.delete<{ Params: { shareId: string; userId: string } }>(
+    '/api/admin/location-shares/:shareId/members/:userId',
+    guards,
+    async (request) => {
+      await db.query(
+        'DELETE FROM location_share_members WHERE share_id = $1 AND user_id = $2',
+        [request.params.shareId, request.params.userId]
+      );
       return { ok: true };
     }
   );

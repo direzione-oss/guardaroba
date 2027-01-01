@@ -46,6 +46,7 @@ export interface AdminOverview {
     totalOutfits: number;
     activeMobileSessions: number;
     activeSharedLinks: number;
+    activeLocationShares?: number;
   };
   users: Array<{
     id: string;
@@ -57,6 +58,37 @@ export interface AdminOverview {
     garmentCount: number;
     outfitCount: number;
     lastLoginAt: string | null;
+    createdAt: string;
+  }>;
+  locationsOverview?: Array<{
+    ownerId: string;
+    ownerName: string;
+    ownerEmail: string;
+    locationName: string;
+    garmentCount: number;
+    connectedAccounts: Array<{
+      shareId: string;
+      shareLabel: string;
+      permission: string;
+      userId: string;
+      userName: string;
+      userEmail: string;
+      joinedAt: string;
+    }>;
+  }>;
+  locationShares?: Array<{
+    id: string;
+    label: string;
+    ownerName: string;
+    ownerEmail: string;
+    locations: string[];
+    permission: string;
+    members: Array<{
+      userId: string;
+      userName: string;
+      userEmail: string;
+      joinedAt: string;
+    }>;
     createdAt: string;
   }>;
   mobileSessions: Array<{
