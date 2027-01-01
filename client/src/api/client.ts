@@ -163,6 +163,18 @@ export const api = {
       method: 'DELETE',
     }),
 
+  renameLocation: (oldName: string, newName: string) =>
+    request<{ ok: boolean; name: string }>('/api/locations/rename', {
+      method: 'POST',
+      body: JSON.stringify({ oldName, newName }),
+    }),
+
+  deleteLocation: (name: string, moveTo?: string) =>
+    request<{ ok: boolean }>('/api/locations/delete', {
+      method: 'POST',
+      body: JSON.stringify({ name, moveTo }),
+    }),
+
   generateOutfits: (payload: {
     mode: OutfitMode;
     occasion: OccasionType;

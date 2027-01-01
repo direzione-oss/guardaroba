@@ -172,6 +172,119 @@ export function registerLocationRoutes(
     }
   );
 
+  // Rinomina un ambiente e aggiorna tutti i capi + sessioni mobile associati
+  app.post(
+    '/api/locations/rename',
+    { preHandler: [requireAuth] },
+    async (request, reply) => {
+      const userId = request.authUser!.id;
+      const body = (request.body || {}) as {
+        oldName?: string;
+        newName?: string;
+      };
+      const oldName = String(body.oldName || '').trim();
+      const newName = String(body.newName || '').trim();
+
+      if (!oldName || !newName || newName.length > 80) {
+        return reply
+          .code(400)
+          .send({ error: 'Nome ambiente non valido (max 80 caratteri)' });
+      }
+      if (oldName.toLowerCase() === newName.toLowerCase()) {
+        return { ok: true, name: newName };
+      }
+
+      await db.withTransaction(async (client) => {
+        await client.query(
+          'UPDATE garments SET location = $1, updated_at = NOW() WHERE user_id = $2 AND LOWER(location) = LOWER($3)',
+          [newName, userId, oldName]
+        );
+        await client.query(
+          'UPDATE mobile_upload_tokens SET location = $1 WHERE user_id = $2 AND LOWER(location) = LOWER($3)',
+          [newName, userId, oldName]
+        );
+
+        const existingNew = await client.query<LocationRow>(
+          'SELECT * FROM wardrobe_locations WHERE user_id = $1 AND LOWER(name) = LOWER($2)',
+          [userId, newName]
+        );
+        const existingOld = await client.query<LocationRow>(
+          'SELECT * FROM wardrobe_locations WHERE user_id = $1 AND LOWER(name) = LOWER($2)',
+          [userId, oldName]
+        );
+
+        if (existingOld.rows.length > 0) {
+          if (existingNew.rows.length > 0) {
+            // Unisci: se il vecchio aveva una foto e il nuovo no, spostala
+            if (existingOld.rows[0].image_path && !existingNew.rows[0].image_path) {
+              await client.query(
+                'UPDATE wardrobe_locations SET image_path = $1, updated_at = NOW() WHERE id = $2',
+                [existingOld.rows[0].image_path, existingNew.rows[0].id]
+              );
+            }
+            await client.query('DELETE FROM wardrobe_locations WHERE id = $1', [
+              existingOld.rows[0].id,
+            ]);
+          } else {
+            await client.query(
+              'UPDATE wardrobe_locations SET name = $1, updated_at = NOW() WHERE id = $2',
+              [newName, existingOld.rows[0].id]
+            );
+          }
+        } else if (existingNew.rows.length === 0) {
+          await client.query(
+            "INSERT INTO wardrobe_locations (id, user_id, name, image_path) VALUES ($1, $2, $3, '')",
+            [crypto.randomUUID(), userId, newName]
+          );
+        }
+      });
+
+      return { ok: true, name: newName };
+    }
+  );
+
+  // Elimina un ambiente (e la sua foto copertina), spostando eventuali capi in un ambiente di destinazione
+  app.post(
+    '/api/locations/delete',
+    { preHandler: [requireAuth] },
+    async (request, reply) => {
+      const userId = request.authUser!.id;
+      const body = (request.body || {}) as {
+        name?: string;
+        moveTo?: string;
+      };
+      const name = String(body.name || '').trim();
+      const moveTo = String(body.moveTo || '').trim() || 'Casa';
+
+      if (!name) {
+        return reply.code(400).send({ error: 'Nome ambiente richiesto' });
+      }
+
+      const existingRes = await db.query<LocationRow>(
+        'SELECT * FROM wardrobe_locations WHERE user_id = $1 AND LOWER(name) = LOWER($2)',
+        [userId, name]
+      );
+      const existing = existingRes.rows[0];
+
+      await db.withTransaction(async (client) => {
+        await client.query(
+          'UPDATE garments SET location = $1, updated_at = NOW() WHERE user_id = $2 AND LOWER(location) = LOWER($3)',
+          [moveTo, userId, name]
+        );
+        await client.query(
+          'DELETE FROM wardrobe_locations WHERE user_id = $1 AND LOWER(name) = LOWER($2)',
+          [userId, name]
+        );
+      });
+
+      if (existing?.image_path) {
+        await deleteStoredFiles(config.uploadDir, [existing.image_path]);
+      }
+
+      return { ok: true };
+    }
+  );
+
   // Rimuovi solo la foto copertina di un ambiente
   app.delete<{ Params: { id: string } }>(
     '/api/locations/:id/image',

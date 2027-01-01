@@ -13,6 +13,9 @@ import {
   ImagePlus,
   Trash2,
   Loader2,
+  Pencil,
+  Check,
+  X,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { DEFAULT_LOCATIONS, type Garment } from '../types';
@@ -88,7 +91,35 @@ export const LocationsHome: React.FC<LocationsHomeProps> = ({
   const [newCoverFile, setNewCoverFile] = useState<File | null>(null);
   const [creating, setCreating] = useState(false);
   const [uploadingFor, setUploadingFor] = useState<string | null>(null);
+  const [editingLoc, setEditingLoc] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [hiddenPresets, setHiddenPresets] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('guardaroba_hidden_presets');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
   const [error, setError] = useState<string | null>(null);
+
+  const hidePresetIfDefault = (name: string) => {
+    if (
+      !DEFAULT_LOCATIONS.some((d) => d.toLowerCase() === name.toLowerCase())
+    ) {
+      return;
+    }
+    setHiddenPresets((prev) => {
+      if (prev.some((x) => x.toLowerCase() === name.toLowerCase())) return prev;
+      const next = [...prev, name];
+      try {
+        localStorage.setItem('guardaroba_hidden_presets', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const targetLocRef = useRef<string>('');
@@ -108,11 +139,16 @@ export const LocationsHome: React.FC<LocationsHomeProps> = ({
     metaByLower.set(meta.name.toLowerCase(), meta);
   }
 
+  const hiddenLower = new Set(hiddenPresets.map((h) => h.toLowerCase()));
+  const visibleDefaults = DEFAULT_LOCATIONS.filter(
+    (d) => !hiddenLower.has(d.toLowerCase())
+  );
+
   const allNames = Array.from(
     new Set([
       ...Array.from(locCounts.keys()),
       ...savedLocations.map((s) => s.name),
-      ...DEFAULT_LOCATIONS,
+      ...visibleDefaults,
     ])
   );
 
@@ -152,6 +188,42 @@ export const LocationsHome: React.FC<LocationsHomeProps> = ({
     setError(null);
     try {
       await api.deleteLocationImage(id);
+      onLocationsChanged();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  const handleRenameSubmit = async (oldName: string) => {
+    const trimmed = renameDraft.trim();
+    if (!trimmed || trimmed.toLowerCase() === oldName.toLowerCase()) {
+      setEditingLoc(null);
+      return;
+    }
+    setError(null);
+    try {
+      await api.renameLocation(oldName, trimmed);
+      hidePresetIfDefault(oldName);
+      setEditingLoc(null);
+      onLocationsChanged();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  const handleDeleteEnvironment = async (locName: string, itemCount: number) => {
+    const fallbackTarget =
+      allNames.find((n) => n.toLowerCase() !== locName.toLowerCase()) || 'Casa';
+    const msg =
+      itemCount > 0
+        ? `Eliminare l'ambiente "${locName}"? I ${itemCount} capi presenti verranno spostati automaticamente in "${fallbackTarget}" (nessun capo verrà eliminato).`
+        : `Eliminare l'ambiente "${locName}"?`;
+    if (!window.confirm(msg)) return;
+
+    setError(null);
+    try {
+      await api.deleteLocation(locName, fallbackTarget);
+      hidePresetIfDefault(locName);
       onLocationsChanged();
     } catch (err) {
       setError((err as Error).message);
@@ -290,7 +362,7 @@ export const LocationsHome: React.FC<LocationsHomeProps> = ({
                         title="Rimuovi foto copertina"
                         className="p-1.5 rounded-full bg-black/35 hover:bg-red-600/80 backdrop-blur-xs transition cursor-pointer"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <X className="w-3.5 h-3.5" />
                       </button>
                     )}
                   </div>
@@ -300,9 +372,44 @@ export const LocationsHome: React.FC<LocationsHomeProps> = ({
                   <span className="text-[10px] uppercase tracking-wider font-semibold text-white/80">
                     {theme.badge}
                   </span>
-                  <h2 className="text-xl font-semibold tracking-tight leading-tight">
-                    {loc}
-                  </h2>
+                  {editingLoc === loc ? (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="flex items-center gap-1.5 mt-1"
+                    >
+                      <input
+                        type="text"
+                        autoFocus
+                        value={renameDraft}
+                        onChange={(e) => setRenameDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') handleRenameSubmit(loc);
+                          if (e.key === 'Escape') setEditingLoc(null);
+                        }}
+                        className="flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-white text-stone-900 text-sm font-semibold focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleRenameSubmit(loc)}
+                        title="Salva nome"
+                        className="p-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white cursor-pointer"
+                      >
+                        <Check className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingLoc(null)}
+                        title="Annulla"
+                        className="p-1.5 rounded-lg bg-black/40 hover:bg-black/60 text-white cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <h2 className="text-xl font-semibold tracking-tight leading-tight">
+                      {loc}
+                    </h2>
+                  )}
                   <p className="text-xs text-white/85 mt-0.5">
                     {items.length === 0
                       ? 'Nessun capo ancora'
@@ -360,6 +467,29 @@ export const LocationsHome: React.FC<LocationsHomeProps> = ({
                       className="p-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 cursor-pointer"
                     >
                       <Smartphone className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditingLoc(loc);
+                        setRenameDraft(loc);
+                      }}
+                      title="Rinomina ambiente"
+                      className="p-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteEnvironment(loc, items.length);
+                      }}
+                      title="Elimina ambiente"
+                      className="p-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
 
