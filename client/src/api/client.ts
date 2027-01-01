@@ -189,6 +189,20 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  updateOutfit: (
+    id: string,
+    patch: {
+      name?: string;
+      mode?: OutfitMode;
+      occasion?: string;
+      items?: Array<{ garmentId: string; slot: string }>;
+    }
+  ) =>
+    request<{ outfit: SavedOutfit }>(`/api/outfits/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+
   shareOutfit: (id: string) =>
     request<{ shareToken: string; sharePath: string }>(
       `/api/outfits/${id}/share`,

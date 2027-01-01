@@ -21,6 +21,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Box,
+  Pencil,
+  Check,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { Avatar3DModal, type Avatar3DItem } from './Avatar3DModal';
@@ -66,9 +68,16 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
   const [showLockPicker, setShowLockPicker] = useState(false);
   const [matchingState, setMatchingState] = useState<{
     outfitId: string;
+    source: 'generated' | 'saved';
     initialCategory?: string;
     replaceGarmentId?: string | null;
   } | null>(null);
+  const [editingSavedId, setEditingSavedId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState<{
+    name: string;
+    mode: OutfitMode;
+    occasion: string;
+  }>({ name: '', mode: 'intonato', occasion: 'casual' });
   const [lightbox, setLightbox] = useState<{
     src: string;
     title: string;
@@ -80,11 +89,44 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
     items: Avatar3DItem[];
   } | null>(null);
 
-  const handleAddOrReplaceGarment = (
+  const handleAddOrReplaceGarment = async (
     outfitId: string,
+    source: 'generated' | 'saved',
     garment: Garment,
     replaceId?: string | null
   ) => {
+    if (source === 'saved') {
+      const target = savedOutfits.find((o) => o.id === outfitId);
+      if (!target) return;
+      const nextItems = replaceId
+        ? target.items.map((i) =>
+            i.garment.id === replaceId
+              ? { garmentId: garment.id, slot: garment.category }
+              : { garmentId: i.garment.id, slot: i.slot }
+          )
+        : target.items.some((i) => i.garment.id === garment.id)
+          ? target.items.map((i) => ({ garmentId: i.garment.id, slot: i.slot }))
+          : [
+              ...target.items.map((i) => ({
+                garmentId: i.garment.id,
+                slot: i.slot,
+              })),
+              { garmentId: garment.id, slot: garment.category },
+            ];
+      try {
+        await api.updateOutfit(outfitId, { items: nextItems });
+        onSavedOutfitsChange();
+        showToast(
+          replaceId
+            ? `Capo sostituito con "${garment.title}"`
+            : `"${garment.title}" aggiunto all'outfit salvato!`
+        );
+      } catch (err) {
+        showToast((err as Error).message);
+      }
+      return;
+    }
+
     setGenerated((prev) =>
       prev.map((o) => {
         if (o.id !== outfitId) return o;
@@ -110,6 +152,75 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
         ? `Capo sostituito con "${garment.title}"`
         : `"${garment.title}" aggiunto all'outfit!`
     );
+  };
+
+  const handleCycleSavedGarment = async (
+    outfit: SavedOutfit,
+    currentGarment: Garment,
+    direction: 1 | -1
+  ) => {
+    const pool = garments.filter(
+      (g) => g.status === 'disponibile' && g.category === currentGarment.category
+    );
+    if (pool.length <= 1) return;
+    const idx = pool.findIndex((g) => g.id === currentGarment.id);
+    const nextIdx = (idx + direction + pool.length) % pool.length;
+    const nextGarment = pool[nextIdx];
+    if (!nextGarment || nextGarment.id === currentGarment.id) return;
+
+    const nextItems = outfit.items.map((i) =>
+      i.garment.id === currentGarment.id
+        ? { garmentId: nextGarment.id, slot: nextGarment.category }
+        : { garmentId: i.garment.id, slot: i.slot }
+    );
+    try {
+      await api.updateOutfit(outfit.id, { items: nextItems });
+      onSavedOutfitsChange();
+    } catch (err) {
+      showToast((err as Error).message);
+    }
+  };
+
+  const handleRemoveGarmentFromSaved = async (
+    outfit: SavedOutfit,
+    garmentId: string
+  ) => {
+    if (outfit.items.length <= 1) return;
+    const nextItems = outfit.items
+      .filter((i) => i.garment.id !== garmentId)
+      .map((i) => ({ garmentId: i.garment.id, slot: i.slot }));
+    try {
+      await api.updateOutfit(outfit.id, { items: nextItems });
+      onSavedOutfitsChange();
+      showToast("Capo rimosso dall'outfit salvato");
+    } catch (err) {
+      showToast((err as Error).message);
+    }
+  };
+
+  const startEditingSaved = (outfit: SavedOutfit) => {
+    setEditingSavedId(outfit.id);
+    setEditDraft({
+      name: outfit.name,
+      mode: outfit.mode,
+      occasion: outfit.occasion,
+    });
+  };
+
+  const handleSaveMetaEdit = async (outfitId: string) => {
+    if (!editDraft.name.trim()) return;
+    try {
+      await api.updateOutfit(outfitId, {
+        name: editDraft.name.trim(),
+        mode: editDraft.mode,
+        occasion: editDraft.occasion,
+      });
+      setEditingSavedId(null);
+      onSavedOutfitsChange();
+      showToast('Outfit aggiornato!');
+    } catch (err) {
+      showToast((err as Error).message);
+    }
   };
 
   const handleCycleGarment = (
@@ -701,6 +812,7 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
                                   onClick={() =>
                                     setMatchingState({
                                       outfitId: outfit.id,
+                                      source: 'generated',
                                       initialCategory: garment.category,
                                       replaceGarmentId: garment.id,
                                     })
@@ -730,7 +842,12 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
                     {/* Tile rapida per cercare e aggiungere un capo da abbinare (es. camicia) */}
                     <button
                       type="button"
-                      onClick={() => setMatchingState({ outfitId: outfit.id })}
+                      onClick={() =>
+                        setMatchingState({
+                          outfitId: outfit.id,
+                          source: 'generated',
+                        })
+                      }
                       className="min-h-[120px] rounded-xl border-2 border-dashed border-stone-300 hover:border-amber-500 hover:bg-amber-50/50 bg-white/70 flex flex-col items-center justify-center gap-1.5 p-2 text-stone-500 hover:text-amber-900 transition cursor-pointer"
                     >
                       <span className="w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center">
@@ -773,7 +890,12 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setMatchingState({ outfitId: outfit.id })}
+                        onClick={() =>
+                          setMatchingState({
+                            outfitId: outfit.id,
+                            source: 'generated',
+                          })
+                        }
                         className="px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 hover:bg-amber-100 text-amber-950 text-xs font-medium flex items-center gap-1 cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />
@@ -836,98 +958,262 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
               Non hai ancora salvato nessun outfit. Generane uno e premi &quot;Salva&quot; per poterlo anche pianificare nel calendario.
             </div>
           ) : (
-            savedOutfits.map((outfit) => (
-              <div
-                key={outfit.id}
-                className="bg-white rounded-3xl border border-stone-200 overflow-hidden"
-              >
-                <div className="p-4 border-b border-stone-100 flex items-center justify-between">
-                  <div>
-                    <h3 className="text-sm font-semibold text-stone-900">
-                      {outfit.name}
-                    </h3>
-                    <p className="text-xs text-stone-500 capitalize">
-                      {outfit.mode} • {outfit.occasion} • Score {outfit.score}%
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteSaved(outfit.id)}
-                    className="p-2 rounded-xl text-stone-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-                <div className="p-4 grid grid-cols-4 gap-2 bg-stone-50/50">
-                  {outfit.items.map(({ garment }) => (
-                    <div
-                      key={garment.id}
-                      className="rounded-xl overflow-hidden border border-stone-200 bg-white"
-                    >
-                      <img
-                        src={garment.thumbUrl}
-                        alt={garment.title}
-                        onClick={() =>
-                          setLightbox({
-                            src: garment.imageUrl,
-                            title: garment.title,
-                            subtitle: garment.colors.map((c) => c.name).join(', '),
-                          })
-                        }
-                        title="Clicca per ingrandire"
-                        className="w-full aspect-[4/5] object-cover cursor-zoom-in hover:scale-[1.03] transition-transform"
-                      />
-                      <p className="text-[10px] p-1 truncate text-stone-700">
-                        {garment.title}
-                      </p>
+            savedOutfits.map((outfit) => {
+              const isEditing = editingSavedId === outfit.id;
+              return (
+                <div
+                  key={outfit.id}
+                  className="bg-white rounded-3xl border border-stone-200 overflow-hidden"
+                >
+                  <div className="p-4 border-b border-stone-100 flex items-start justify-between gap-2">
+                    {isEditing ? (
+                      <div className="flex-1 space-y-2">
+                        <input
+                          type="text"
+                          value={editDraft.name}
+                          onChange={(e) =>
+                            setEditDraft((d) => ({ ...d, name: e.target.value }))
+                          }
+                          className="w-full px-3 py-1.5 rounded-xl border border-stone-300 text-sm font-medium focus:border-stone-900 focus:outline-none"
+                        />
+                        <div className="flex flex-wrap gap-2">
+                          <select
+                            value={editDraft.mode}
+                            onChange={(e) =>
+                              setEditDraft((d) => ({
+                                ...d,
+                                mode: e.target.value as OutfitMode,
+                              }))
+                            }
+                            className="px-2.5 py-1 rounded-lg border border-stone-200 text-xs bg-white"
+                          >
+                            <option value="intonato">Intonato</option>
+                            <option value="moda">Moda</option>
+                          </select>
+                          <select
+                            value={editDraft.occasion}
+                            onChange={(e) =>
+                              setEditDraft((d) => ({
+                                ...d,
+                                occasion: e.target.value,
+                              }))
+                            }
+                            className="px-2.5 py-1 rounded-lg border border-stone-200 text-xs bg-white"
+                          >
+                            <option value="tutti">Qualsiasi</option>
+                            <option value="ufficio">Ufficio</option>
+                            <option value="casual">Casual</option>
+                            <option value="sera">Sera</option>
+                            <option value="viaggio">Viaggio</option>
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => handleSaveMetaEdit(outfit.id)}
+                            className="px-3 py-1 rounded-lg bg-stone-900 text-white text-xs font-medium flex items-center gap-1 cursor-pointer"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            Salva
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingSavedId(null)}
+                            className="px-2.5 py-1 rounded-lg text-xs text-stone-500 hover:bg-stone-100 cursor-pointer"
+                          >
+                            Annulla
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div>
+                        <h3 className="text-sm font-semibold text-stone-900">
+                          {outfit.name}
+                        </h3>
+                        <p className="text-xs text-stone-500 capitalize">
+                          {outfit.mode} • {outfit.occasion} • Score {outfit.score}%
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      {!isEditing && (
+                        <button
+                          type="button"
+                          onClick={() => startEditingSaved(outfit)}
+                          title="Modifica nome, modalità e occasione"
+                          className="p-2 rounded-xl text-stone-400 hover:text-stone-900 hover:bg-stone-100 cursor-pointer"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSaved(outfit.id)}
+                        title="Elimina outfit"
+                        className="p-2 rounded-xl text-stone-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
-                  ))}
-                </div>
-                <div className="px-4 py-2.5 border-t border-stone-100 bg-white flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setAvatar3D({
-                        title: outfit.name,
-                        subtitle: `${outfit.mode} • ${outfit.occasion}`,
-                        items: outfit.items,
-                      })
-                    }
-                    className="px-2.5 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 hover:bg-indigo-600 hover:text-white text-indigo-900 text-xs font-medium flex items-center gap-1 transition cursor-pointer"
-                  >
-                    <Box className="w-3.5 h-3.5" />
-                    3D 360°
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleShareSaved(outfit, 'whatsapp')}
-                    className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium flex items-center gap-1 cursor-pointer"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5" />
-                    WhatsApp
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleShareSaved(outfit, 'copy')}
-                    className="px-2.5 py-1.5 rounded-xl border border-stone-200 hover:bg-stone-100 text-stone-700 text-xs font-medium flex items-center gap-1 cursor-pointer"
-                  >
-                    <Share2 className="w-3.5 h-3.5" />
-                    Copia link
-                  </button>
-                  {outfit.shareToken && (
+                  </div>
+
+                  <div className="p-4 grid grid-cols-3 sm:grid-cols-4 gap-2.5 bg-stone-50/50">
+                    {outfit.items.map(({ slot, garment }) => (
+                      <div
+                        key={garment.id}
+                        className="group/saved rounded-xl overflow-hidden border border-stone-200 bg-white"
+                      >
+                        <div className="aspect-[4/5] bg-stone-100 relative">
+                          <img
+                            src={garment.thumbUrl}
+                            alt={garment.title}
+                            onClick={() =>
+                              setLightbox({
+                                src: garment.imageUrl,
+                                title: garment.title,
+                                subtitle: garment.colors
+                                  .map((c) => c.name)
+                                  .join(', '),
+                              })
+                            }
+                            title="Clicca per ingrandire"
+                            className="w-full h-full object-cover cursor-zoom-in hover:scale-[1.03] transition-transform"
+                          />
+                          {outfit.items.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleRemoveGarmentFromSaved(outfit, garment.id)
+                              }
+                              title="Rimuovi capo dall'outfit"
+                              className="absolute top-1 right-1 w-5 h-5 rounded-full bg-stone-900/75 text-white flex items-center justify-center opacity-0 group-hover/saved:opacity-100 transition cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                        <div className="p-1.5 space-y-1">
+                          <p className="text-[10px] font-medium truncate text-stone-800">
+                            {garment.title}
+                          </p>
+                          <p className="text-[9px] text-stone-400 truncate">
+                            {CATEGORY_LABELS[slot as keyof typeof CATEGORY_LABELS] || slot}
+                          </p>
+                          {(() => {
+                            const pool = availableGarments.filter(
+                              (g) => g.category === garment.category
+                            );
+                            if (pool.length <= 1) return null;
+                            const pos =
+                              pool.findIndex((g) => g.id === garment.id) + 1;
+                            return (
+                              <div className="flex items-center justify-between gap-0.5 pt-1 border-t border-stone-100">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleCycleSavedGarment(outfit, garment, -1)
+                                  }
+                                  title="Capo precedente"
+                                  className="p-0.5 rounded hover:bg-stone-100 text-stone-600 cursor-pointer"
+                                >
+                                  <ChevronLeft className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setMatchingState({
+                                      outfitId: outfit.id,
+                                      source: 'saved',
+                                      initialCategory: garment.category,
+                                      replaceGarmentId: garment.id,
+                                    })
+                                  }
+                                  title="Sfoglia altri capi disponibili"
+                                  className="text-[10px] font-medium text-amber-800 hover:underline cursor-pointer"
+                                >
+                                  Sfoglia {pos}/{pool.length}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleCycleSavedGarment(outfit, garment, 1)
+                                  }
+                                  title="Capo successivo"
+                                  className="p-0.5 rounded hover:bg-stone-100 text-stone-600 cursor-pointer"
+                                >
+                                  <ChevronRight className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            );
+                          })()}
+                        </div>
+                      </div>
+                    ))}
+
                     <button
                       type="button"
-                      onClick={() => handleRevokeShare(outfit.id)}
-                      title="Disattiva link pubblico"
-                      className="ml-auto px-2.5 py-1.5 rounded-xl text-xs text-stone-500 hover:text-red-600 hover:bg-red-50 flex items-center gap-1 cursor-pointer"
+                      onClick={() =>
+                        setMatchingState({
+                          outfitId: outfit.id,
+                          source: 'saved',
+                        })
+                      }
+                      className="min-h-[120px] rounded-xl border-2 border-dashed border-stone-300 hover:border-amber-500 hover:bg-amber-50/50 bg-white/70 flex flex-col items-center justify-center gap-1.5 p-2 text-stone-500 hover:text-amber-900 transition cursor-pointer"
                     >
-                      <Link2Off className="w-3.5 h-3.5" />
-                      Revoca link
+                      <span className="w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center">
+                        <Plus className="w-4 h-4" />
+                      </span>
+                      <span className="text-[10px] font-semibold text-center leading-tight">
+                        Abbina capo
+                      </span>
                     </button>
-                  )}
+                  </div>
+
+                  <div className="px-4 py-2.5 border-t border-stone-100 bg-white flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAvatar3D({
+                          title: outfit.name,
+                          subtitle: `${outfit.mode} • ${outfit.occasion}`,
+                          items: outfit.items,
+                        })
+                      }
+                      className="px-2.5 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 hover:bg-indigo-600 hover:text-white text-indigo-900 text-xs font-medium flex items-center gap-1 transition cursor-pointer"
+                    >
+                      <Box className="w-3.5 h-3.5" />
+                      3D 360°
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleShareSaved(outfit, 'whatsapp')}
+                      className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium flex items-center gap-1 cursor-pointer"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      WhatsApp
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleShareSaved(outfit, 'copy')}
+                      className="px-2.5 py-1.5 rounded-xl border border-stone-200 hover:bg-stone-100 text-stone-700 text-xs font-medium flex items-center gap-1 cursor-pointer"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                      Copia link
+                    </button>
+                    {outfit.shareToken && (
+                      <button
+                        type="button"
+                        onClick={() => handleRevokeShare(outfit.id)}
+                        title="Disattiva link pubblico"
+                        className="ml-auto px-2.5 py-1.5 rounded-xl text-xs text-stone-500 hover:text-red-600 hover:bg-red-50 flex items-center gap-1 cursor-pointer"
+                      >
+                        <Link2Off className="w-3.5 h-3.5" />
+                        Revoca link
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       )}
@@ -972,20 +1258,36 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
           )}
         </div>
       )}
-      {/* Modale ricerca/sfoglia capo da abbinare o sostituire */}
+      {/* Modale ricerca/sfoglia capo da abbinare o sostituire (generati e salvati) */}
       {matchingState &&
-        generated.find((o) => o.id === matchingState.outfitId) && (
-          <MatchGarmentModal
-            outfit={generated.find((o) => o.id === matchingState.outfitId)!}
-            occasion={occasion}
-            initialCategory={matchingState.initialCategory}
-            replaceGarmentId={matchingState.replaceGarmentId}
-            onClose={() => setMatchingState(null)}
-            onAddGarment={(g, replaceId) =>
-              handleAddOrReplaceGarment(matchingState.outfitId, g, replaceId)
-            }
-          />
-        )}
+        (() => {
+          const targetOutfit =
+            matchingState.source === 'saved'
+              ? savedOutfits.find((o) => o.id === matchingState.outfitId)
+              : generated.find((o) => o.id === matchingState.outfitId);
+          if (!targetOutfit) return null;
+          const normalizedOutfit: GeneratedOutfit = {
+            ...targetOutfit,
+            tags: 'tags' in targetOutfit ? targetOutfit.tags : [],
+          };
+          return (
+            <MatchGarmentModal
+              outfit={normalizedOutfit}
+              occasion={occasion}
+              initialCategory={matchingState.initialCategory}
+              replaceGarmentId={matchingState.replaceGarmentId}
+              onClose={() => setMatchingState(null)}
+              onAddGarment={(g, replaceId) =>
+                handleAddOrReplaceGarment(
+                  matchingState.outfitId,
+                  matchingState.source,
+                  g,
+                  replaceId
+                )
+              }
+            />
+          );
+        })()}
 
       {lightbox && (
         <ImageLightbox

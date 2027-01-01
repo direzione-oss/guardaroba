@@ -59,6 +59,31 @@ const feedbackSchema = z.object({
   action: z.enum(['like', 'save', 'skip', 'hide']),
 });
 
+const updateOutfitSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  mode: z.enum(['intonato', 'moda']).optional(),
+  occasion: z.string().trim().max(40).optional(),
+  items: z
+    .array(
+      z.object({
+        garmentId: z.string().min(1),
+        slot: z.enum([
+          'top',
+          'shirt',
+          'trousers',
+          'skirt',
+          'outerwear',
+          'dress',
+          'jumpsuit',
+          'shoes',
+          'accessory',
+        ]),
+      })
+    )
+    .min(1)
+    .optional(),
+});
+
 const suggestMatchSchema = z.object({
   garmentIds: z.array(z.string()).min(1).max(10),
   mode: z.enum(['intonato', 'moda']).default('intonato'),
@@ -491,6 +516,88 @@ export function registerOutfitRoutes(
         return reply.code(404).send({ error: 'Outfit non trovato' });
       }
       return { ok: true };
+    }
+  );
+
+  // Modifica un outfit salvato (nome, modalità, occasione e/o lista capi)
+  app.patch<{ Params: { id: string } }>(
+    '/api/outfits/:id',
+    { preHandler: [requireAuth] },
+    async (request, reply) => {
+      const userId = request.authUser!.id;
+      const existingRes = await db.query<OutfitRow>(
+        'SELECT * FROM outfits WHERE id = $1 AND user_id = $2',
+        [request.params.id, userId]
+      );
+      if (existingRes.rows.length === 0) {
+        return reply.code(404).send({ error: 'Outfit non trovato' });
+      }
+
+      const parsed = updateOutfitSchema.safeParse(request.body || {});
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: parsed.error.issues[0]?.message || 'Dati outfit non validi',
+        });
+      }
+
+      const d = parsed.data;
+      if (d.items) {
+        for (const item of d.items) {
+          const owns = await db.query<{ id: string }>(
+            'SELECT id FROM garments WHERE id = $1 AND user_id = $2',
+            [item.garmentId, userId]
+          );
+          if (owns.rows.length === 0) {
+            return reply.code(403).send({
+              error: 'Uno o più capi non appartengono al tuo guardaroba',
+            });
+          }
+        }
+      }
+
+      await db.withTransaction(async (client) => {
+        const updates: string[] = [];
+        const params: unknown[] = [];
+        let idx = 1;
+        if (d.name !== undefined) {
+          updates.push(`name = $${idx++}`);
+          params.push(d.name);
+        }
+        if (d.mode !== undefined) {
+          updates.push(`mode = $${idx++}`);
+          params.push(d.mode);
+        }
+        if (d.occasion !== undefined) {
+          updates.push(`occasion = $${idx++}`);
+          params.push(d.occasion);
+        }
+        if (updates.length > 0) {
+          params.push(request.params.id, userId);
+          await client.query(
+            `UPDATE outfits SET ${updates.join(', ')} WHERE id = $${idx++} AND user_id = $${idx++}`,
+            params
+          );
+        }
+
+        if (d.items) {
+          await client.query('DELETE FROM outfit_items WHERE outfit_id = $1', [
+            request.params.id,
+          ]);
+          for (const item of d.items) {
+            await client.query(
+              'INSERT INTO outfit_items (outfit_id, garment_id, slot) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+              [request.params.id, item.garmentId, item.slot]
+            );
+          }
+        }
+      });
+
+      const updatedRes = await db.query<OutfitRow>(
+        'SELECT * FROM outfits WHERE id = $1',
+        [request.params.id]
+      );
+      const hydrated = await hydrateOutfits(db, updatedRes.rows);
+      return { outfit: hydrated[0] };
     }
   );
 
