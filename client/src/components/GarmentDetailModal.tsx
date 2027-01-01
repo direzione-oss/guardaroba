@@ -9,6 +9,7 @@ import {
   Plus,
 } from 'lucide-react';
 import { api } from '../api/client';
+import { ImageLightbox } from './ImageLightbox';
 import {
   CATEGORY_LABELS,
   OCCASIONS,
@@ -52,6 +53,7 @@ export const GarmentDetailModal: React.FC<GarmentDetailModalProps> = ({
   const [notes, setNotes] = useState(garment.notes);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [zoomOpen, setZoomOpen] = useState(false);
 
   const toggleItem = (list: string[], val: string, setter: (v: string[]) => void) => {
     setter(list.includes(val) ? list.filter((x) => x !== val) : [...list, val]);
@@ -159,7 +161,9 @@ export const GarmentDetailModal: React.FC<GarmentDetailModalProps> = ({
               <img
                 src={garment.imageUrl}
                 alt={garment.title}
-                className="w-full h-full object-cover"
+                onClick={() => setZoomOpen(true)}
+                title="Clicca per ingrandire a schermo intero"
+                className="w-full h-full object-cover cursor-zoom-in hover:scale-[1.02] transition-transform"
               />
             </div>
 
@@ -464,6 +468,15 @@ export const GarmentDetailModal: React.FC<GarmentDetailModalProps> = ({
           </button>
         </div>
       </div>
+
+      {zoomOpen && (
+        <ImageLightbox
+          src={garment.imageUrl}
+          title={title}
+          subtitle={`${CATEGORY_LABELS[category]}${subcategory ? ` • ${subcategory}` : ''}`}
+          onClose={() => setZoomOpen(false)}
+        />
+      )}
     </div>
   );
 };

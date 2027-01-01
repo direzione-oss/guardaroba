@@ -20,6 +20,7 @@ import {
   Plus,
 } from 'lucide-react';
 import { api } from '../api/client';
+import { ImageLightbox } from './ImageLightbox';
 import { MatchGarmentModal } from './MatchGarmentModal';
 import {
   CATEGORY_LABELS,
@@ -60,6 +61,11 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
   const [toast, setToast] = useState<string | null>(null);
   const [showLockPicker, setShowLockPicker] = useState(false);
   const [matchingOutfitId, setMatchingOutfitId] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<{
+    src: string;
+    title: string;
+    subtitle?: string;
+  } | null>(null);
 
   const handleAddGarmentToGenerated = (outfitId: string, garment: Garment) => {
     setGenerated((prev) =>
@@ -573,7 +579,15 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
                           <img
                             src={garment.thumbUrl}
                             alt={garment.title}
-                            className="w-full h-full object-cover"
+                            onClick={() =>
+                              setLightbox({
+                                src: garment.imageUrl,
+                                title: garment.title,
+                                subtitle: `${CATEGORY_LABELS[slot as keyof typeof CATEGORY_LABELS] || slot}${garment.colors[0] ? ` • ${garment.colors[0].name}` : ''}`,
+                              })
+                            }
+                            title="Clicca per ingrandire"
+                            className="w-full h-full object-cover cursor-zoom-in hover:scale-[1.03] transition-transform"
                           />
                           {lockedIds.includes(garment.id) && (
                             <span className="absolute top-1 left-1 bg-amber-500 text-white p-1 rounded-full">
@@ -732,7 +746,15 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
                       <img
                         src={garment.thumbUrl}
                         alt={garment.title}
-                        className="w-full aspect-[4/5] object-cover"
+                        onClick={() =>
+                          setLightbox({
+                            src: garment.imageUrl,
+                            title: garment.title,
+                            subtitle: garment.colors.map((c) => c.name).join(', '),
+                          })
+                        }
+                        title="Clicca per ingrandire"
+                        className="w-full aspect-[4/5] object-cover cursor-zoom-in hover:scale-[1.03] transition-transform"
                       />
                       <p className="text-[10px] p-1 truncate text-stone-700">
                         {garment.title}
@@ -827,6 +849,15 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
             }
           />
         )}
+
+      {lightbox && (
+        <ImageLightbox
+          src={lightbox.src}
+          title={lightbox.title}
+          subtitle={lightbox.subtitle}
+          onClose={() => setLightbox(null)}
+        />
+      )}
     </div>
   );
 };

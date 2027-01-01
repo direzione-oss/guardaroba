@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Shirt, Share2, MessageCircle, Copy, Check, ArrowLeft } from 'lucide-react';
 import { api } from '../api/client';
 import { CATEGORY_LABELS, type SharedOutfitView } from '../types';
+import { ImageLightbox } from './ImageLightbox';
 
 interface SharedOutfitPageProps {
   token: string;
@@ -11,6 +12,9 @@ export const SharedOutfitPage: React.FC<SharedOutfitPageProps> = ({ token }) => 
   const [outfit, setOutfit] = useState<SharedOutfitView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [zoomed, setZoomed] = useState<{ src: string; title: string } | null>(
+    null
+  );
 
   useEffect(() => {
     api
@@ -124,7 +128,11 @@ export const SharedOutfitPage: React.FC<SharedOutfitPageProps> = ({ token }) => 
                     <img
                       src={garment.thumbUrl}
                       alt={garment.title}
-                      className="w-full h-full object-cover"
+                      onClick={() =>
+                        setZoomed({ src: garment.imageUrl, title: garment.title })
+                      }
+                      title="Clicca per ingrandire"
+                      className="w-full h-full object-cover cursor-zoom-in hover:scale-[1.03] transition-transform"
                     />
                     <div className="absolute bottom-2 left-2 flex gap-1">
                       {garment.colors.slice(0, 3).map((c, idx) => (
@@ -194,6 +202,14 @@ export const SharedOutfitPage: React.FC<SharedOutfitPageProps> = ({ token }) => 
           </div>
         )}
       </div>
+
+      {zoomed && (
+        <ImageLightbox
+          src={zoomed.src}
+          title={zoomed.title}
+          onClose={() => setZoomed(null)}
+        />
+      )}
     </div>
   );
 };

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { X, Search, Plus, Sparkles, Loader2 } from 'lucide-react';
 import { api } from '../api/client';
+import { ImageLightbox } from './ImageLightbox';
 import {
   CATEGORY_LABELS,
   type Garment,
@@ -37,6 +38,7 @@ export const MatchGarmentModal: React.FC<MatchGarmentModalProps> = ({
     Array<{ garment: Garment; matchScore: number; reason: string }>
   >([]);
   const [error, setError] = useState<string | null>(null);
+  const [zoomed, setZoomed] = useState<Garment | null>(null);
 
   const runSearch = async (q: string, cat: string) => {
     setLoading(true);
@@ -180,7 +182,9 @@ export const MatchGarmentModal: React.FC<MatchGarmentModalProps> = ({
                   <img
                     src={garment.thumbUrl}
                     alt={garment.title}
-                    className="w-16 h-20 rounded-xl object-cover bg-stone-100 shrink-0"
+                    onClick={() => setZoomed(garment)}
+                    title="Clicca per ingrandire"
+                    className="w-16 h-20 rounded-xl object-cover bg-stone-100 shrink-0 cursor-zoom-in hover:opacity-90 transition"
                   />
                   <div className="min-w-0 flex-1 flex flex-col">
                     <div className="flex items-start justify-between gap-1.5">
@@ -217,6 +221,15 @@ export const MatchGarmentModal: React.FC<MatchGarmentModalProps> = ({
           )}
         </div>
       </div>
+
+      {zoomed && (
+        <ImageLightbox
+          src={zoomed.imageUrl}
+          title={zoomed.title}
+          subtitle={`${CATEGORY_LABELS[zoomed.category] || zoomed.category}${zoomed.colors[0] ? ` • ${zoomed.colors[0].name}` : ''}`}
+          onClose={() => setZoomed(null)}
+        />
+      )}
     </div>
   );
 };
