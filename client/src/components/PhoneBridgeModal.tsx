@@ -14,12 +14,14 @@ import { DEFAULT_LOCATIONS } from '../types';
 
 interface PhoneBridgeModalProps {
   defaultLocation?: string;
+  publicBaseUrl?: string | null;
   onClose: () => void;
   onSyncGarments: () => void;
 }
 
 export const PhoneBridgeModal: React.FC<PhoneBridgeModalProps> = ({
   defaultLocation,
+  publicBaseUrl,
   onClose,
   onSyncGarments,
 }) => {
@@ -40,7 +42,8 @@ export const PhoneBridgeModal: React.FC<PhoneBridgeModalProps> = ({
     setError(null);
     try {
       const res = await api.createMobileUploadSession(targetLoc.trim() || 'Casa');
-      const fullUrl = `${window.location.origin}${res.uploadPath}`;
+      const base = (publicBaseUrl || window.location.origin).replace(/\/$/, '');
+      const fullUrl = `${base}${res.uploadPath}`;
       setUploadUrl(fullUrl);
       setTtlMinutes(res.ttlMinutes);
       const qr = await QRCode.toDataURL(fullUrl, {

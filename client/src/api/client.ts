@@ -61,6 +61,7 @@ export const api = {
         inviteRequired: boolean;
         maxUploadMb: number;
         maxGarmentsPerUser: number;
+        publicBaseUrl?: string | null;
       };
     }>('/api/health'),
 

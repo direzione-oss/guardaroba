@@ -87,6 +87,7 @@ function AuthenticatedApp() {
     serverBgRemoval: false,
     inviteRequired: false,
     maxGarmentsPerUser: 500,
+    publicBaseUrl: null as string | null,
   });
 
   useEffect(() => {
@@ -98,6 +99,7 @@ function AuthenticatedApp() {
           serverBgRemoval: h.features.serverBgRemoval,
           inviteRequired: h.features.inviteRequired,
           maxGarmentsPerUser: h.features.maxGarmentsPerUser,
+          publicBaseUrl: h.features.publicBaseUrl || null,
         })
       )
       .catch(() => {});
@@ -344,6 +346,7 @@ function AuthenticatedApp() {
             garments={garments}
             savedLocationNames={savedLocations.map((l) => l.name)}
             activeLocation={activeLocation}
+            publicBaseUrl={features.publicBaseUrl}
             onChangeLocation={setActiveLocation}
             lockedIds={lockedIds}
             onToggleLock={toggleLock}
@@ -420,6 +423,7 @@ function AuthenticatedApp() {
       {phoneBridgeOpen && (
         <PhoneBridgeModal
           defaultLocation={modalLocation}
+          publicBaseUrl={features.publicBaseUrl}
           onClose={() => setPhoneBridgeOpen(false)}
           onSyncGarments={loadData}
         />
@@ -438,6 +442,7 @@ function AuthenticatedApp() {
           })()}
           initialSelectedLocation={shareModalInitialLoc}
           myShares={myShares}
+          publicBaseUrl={features.publicBaseUrl}
           onClose={() => setShareModalOpen(false)}
           onSharesChanged={loadData}
         />

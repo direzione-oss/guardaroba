@@ -25,6 +25,7 @@ export function registerHealthRoutes(
         registrationsEnabled: settings.registrationsEnabled,
         maxUploadMb: config.maxUploadMb,
         maxGarmentsPerUser: settings.maxGarmentsPerUser,
+        publicBaseUrl: config.publicBaseUrl || null,
       },
     };
   });

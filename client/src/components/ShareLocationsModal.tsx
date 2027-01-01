@@ -26,6 +26,7 @@ interface ShareLocationsModalProps {
   availableLocations: string[];
   initialSelectedLocation?: string;
   myShares: MyLocationShare[];
+  publicBaseUrl?: string | null;
   onClose: () => void;
   onSharesChanged: () => void;
 }
@@ -34,6 +35,7 @@ export const ShareLocationsModal: React.FC<ShareLocationsModalProps> = ({
   availableLocations,
   initialSelectedLocation,
   myShares,
+  publicBaseUrl,
   onClose,
   onSharesChanged,
 }) => {
@@ -54,7 +56,8 @@ export const ShareLocationsModal: React.FC<ShareLocationsModalProps> = ({
     );
   };
 
-  const fullUrl = (joinPath: string) => `${window.location.origin}${joinPath}`;
+  const fullUrl = (joinPath: string) =>
+    `${(publicBaseUrl || window.location.origin).replace(/\/$/, '')}${joinPath}`;
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();

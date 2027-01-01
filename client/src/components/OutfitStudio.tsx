@@ -43,6 +43,7 @@ interface OutfitStudioProps {
   garments: Garment[];
   savedLocationNames: string[];
   activeLocation: string;
+  publicBaseUrl?: string | null;
   onChangeLocation: (loc: string) => void;
   lockedIds: string[];
   onToggleLock: (g: Garment) => void;
@@ -55,6 +56,7 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
   garments,
   savedLocationNames,
   activeLocation,
+  publicBaseUrl,
   onChangeLocation,
   lockedIds,
   onToggleLock,
@@ -415,7 +417,8 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
   const ensureShareUrl = async (outfitId: string): Promise<string> => {
     const res = await api.shareOutfit(outfitId);
     onSavedOutfitsChange();
-    return `${window.location.origin}${res.sharePath}`;
+    const base = (publicBaseUrl || window.location.origin).replace(/\/$/, '');
+    return `${base}${res.sharePath}`;
   };
 
   const handleShareSaved = async (
@@ -461,7 +464,8 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
       });
       const share = await api.shareOutfit(saved.outfit.id);
       onSavedOutfitsChange();
-      const url = `${window.location.origin}${share.sharePath}`;
+      const base = (publicBaseUrl || window.location.origin).replace(/\/$/, '');
+      const url = `${base}${share.sharePath}`;
       const text = `Guarda questo outfit su Guardaroba: "${outfit.name}"\n${url}`;
       window.open(
         `https://wa.me/?text=${encodeURIComponent(text)}`,
