@@ -710,9 +710,9 @@ export const Avatar3DModal: React.FC<Avatar3DModalProps> = ({
 
         {/* Corpo: Viewport 3D + Pannello Layering */}
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12">
-          {/* Canvas Three.js */}
-          <div className="lg:col-span-8 relative bg-[#f5f3ef] min-h-[340px]">
-            <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
+          {/* Canvas Three.js (touch-none su mobile per rotazione 360° fluida senza scroll pagina) */}
+          <div className="lg:col-span-8 relative bg-[#f5f3ef] h-[46vh] sm:h-[52vh] lg:h-full">
+            <div ref={mountRef} className="w-full h-full touch-none cursor-grab active:cursor-grabbing" />
 
             {/* Barra viste rapide in sovraimpressione */}
             <div className="absolute bottom-3 inset-x-3 flex flex-wrap items-center justify-center gap-1.5 pointer-events-none">

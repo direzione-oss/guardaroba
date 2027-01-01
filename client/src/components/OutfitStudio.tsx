@@ -770,8 +770,8 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
                     </span>
                   </div>
 
-                  {/* Griglia visiva capi dell'outfit */}
-                  <div className="p-4 grid grid-cols-3 sm:grid-cols-4 gap-2.5 bg-stone-50/60 flex-1">
+                  {/* Griglia visiva capi dell'outfit (2 colonne su smartphone per foto grandi e tasti comodi) */}
+                  <div className="p-3 sm:p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 bg-stone-50/60 flex-1">
                     {outfit.items.map(({ slot, garment }) => (
                       <div
                         key={garment.id}
@@ -806,7 +806,7 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
                                 )
                               }
                               title="Rimuovi capo dall'outfit"
-                              className="absolute top-1 right-1 w-5 h-5 rounded-full bg-stone-900/75 text-white flex items-center justify-center opacity-0 group-hover/item:opacity-100 transition cursor-pointer"
+                              className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-stone-900/80 text-white flex items-center justify-center opacity-90 sm:opacity-0 sm:group-hover/item:opacity-100 transition cursor-pointer"
                             >
                               <X className="w-3 h-3" />
                             </button>
@@ -1087,7 +1087,7 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
                     </div>
                   </div>
 
-                  <div className="p-4 grid grid-cols-3 sm:grid-cols-4 gap-2.5 bg-stone-50/50">
+                  <div className="p-3 sm:p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 bg-stone-50/50">
                     {outfit.items.map(({ slot, garment }) => (
                       <div
                         key={garment.id}
@@ -1116,7 +1116,7 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
                                 handleRemoveGarmentFromSaved(outfit, garment.id)
                               }
                               title="Rimuovi capo dall'outfit"
-                              className="absolute top-1 right-1 w-5 h-5 rounded-full bg-stone-900/75 text-white flex items-center justify-center opacity-0 group-hover/saved:opacity-100 transition cursor-pointer"
+                              className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-stone-900/80 text-white flex items-center justify-center opacity-90 sm:opacity-0 sm:group-hover/saved:opacity-100 transition cursor-pointer"
                             >
                               <X className="w-3 h-3" />
                             </button>

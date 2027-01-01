@@ -194,10 +194,10 @@ function AuthenticatedApp() {
   ];
 
   return (
-    <div className="min-h-screen bg-stone-50 pb-20 sm:pb-8">
+    <div className="min-h-screen bg-stone-50 pb-24 sm:pb-8">
       {/* Top Navbar */}
-      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-stone-200/80">
-        <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-stone-200/80 pt-safe">
+        <div className="max-w-6xl mx-auto px-3 sm:px-4 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-3">
           <button
             type="button"
             onClick={() => setTab('home')}
@@ -361,33 +361,42 @@ function AuthenticatedApp() {
         {tab === 'admin' && user.isSuperAdmin && <SuperAdminPanel />}
       </main>
 
-      {/* Mobile Bottom Navigation */}
-      <nav className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-stone-200 px-2 py-2 flex items-center justify-around">
-        {navItems.slice(0, 4).map((item) => (
+      {/* Mobile Bottom Navigation con safe-area */}
+      <nav className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-stone-200 px-1.5 pt-1.5 pb-safe flex items-center justify-around shadow-[0_-4px_16px_rgba(0,0,0,0.04)]">
+        {navItems.map((item) => (
           <button
             key={item.id}
             type="button"
-            onClick={() => setTab(item.id)}
-            className={`flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-medium cursor-pointer ${
-              tab === item.id ? 'text-stone-900' : 'text-stone-400'
+            onClick={() => {
+              setActiveSharedView(null);
+              setTab(item.id);
+            }}
+            className={`flex flex-col items-center justify-center gap-0.5 min-w-[54px] min-h-[44px] px-2 py-1 rounded-xl text-[10px] font-medium transition cursor-pointer ${
+              tab === item.id
+                ? 'text-stone-900 bg-stone-100 font-semibold'
+                : 'text-stone-400'
             }`}
           >
             {item.icon}
-            {item.label}
+            <span>{item.label}</span>
           </button>
         ))}
+      </nav>
+
+      {/* Pulsante flottante rapido Scansiona su mobile (nelle viste Ambienti / Guardaroba) */}
+      {(tab === 'wardrobe' || (tab === 'home' && !activeSharedView)) && (
         <button
           type="button"
           onClick={() => {
             setModalLocation(activeLocation);
             setCaptureOpen(true);
           }}
-          className="flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-semibold text-amber-700 cursor-pointer"
+          title="Scansiona o aggiungi capi"
+          className="sm:hidden fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 w-13 h-13 rounded-full bg-stone-900 text-amber-300 shadow-lg shadow-stone-900/30 flex items-center justify-center active:scale-95 transition cursor-pointer"
         >
-          <Plus className="w-4 h-4" />
-          Scansiona
+          <Plus className="w-6 h-6" />
         </button>
-      </nav>
+      )}
 
       {/* Modali */}
       {captureOpen && (
