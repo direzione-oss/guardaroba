@@ -20,8 +20,10 @@ import {
   Plus,
   ChevronLeft,
   ChevronRight,
+  Box,
 } from 'lucide-react';
 import { api } from '../api/client';
+import { Avatar3DModal, type Avatar3DItem } from './Avatar3DModal';
 import { ImageLightbox } from './ImageLightbox';
 import { MatchGarmentModal } from './MatchGarmentModal';
 import {
@@ -71,6 +73,11 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
     src: string;
     title: string;
     subtitle?: string;
+  } | null>(null);
+  const [avatar3D, setAvatar3D] = useState<{
+    title: string;
+    subtitle?: string;
+    items: Avatar3DItem[];
   } | null>(null);
 
   const handleAddOrReplaceGarment = (
@@ -751,6 +758,21 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
+                        onClick={() =>
+                          setAvatar3D({
+                            title: outfit.name,
+                            subtitle: outfit.explanation,
+                            items: outfit.items,
+                          })
+                        }
+                        title="Visualizza outfit su Avatar 3D 360°"
+                        className="px-2.5 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 hover:bg-indigo-600 hover:text-white text-indigo-900 text-xs font-medium flex items-center gap-1 transition cursor-pointer"
+                      >
+                        <Box className="w-3.5 h-3.5" />
+                        3D
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => setMatchingState({ outfitId: outfit.id })}
                         className="px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 hover:bg-amber-100 text-amber-950 text-xs font-medium flex items-center gap-1 cursor-pointer"
                       >
@@ -864,6 +886,20 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
                 <div className="px-4 py-2.5 border-t border-stone-100 bg-white flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
+                    onClick={() =>
+                      setAvatar3D({
+                        title: outfit.name,
+                        subtitle: `${outfit.mode} • ${outfit.occasion}`,
+                        items: outfit.items,
+                      })
+                    }
+                    className="px-2.5 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 hover:bg-indigo-600 hover:text-white text-indigo-900 text-xs font-medium flex items-center gap-1 transition cursor-pointer"
+                  >
+                    <Box className="w-3.5 h-3.5" />
+                    3D 360°
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => handleShareSaved(outfit, 'whatsapp')}
                     className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium flex items-center gap-1 cursor-pointer"
                   >
@@ -957,6 +993,15 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
           title={lightbox.title}
           subtitle={lightbox.subtitle}
           onClose={() => setLightbox(null)}
+        />
+      )}
+
+      {avatar3D && (
+        <Avatar3DModal
+          title={avatar3D.title}
+          subtitle={avatar3D.subtitle}
+          items={avatar3D.items}
+          onClose={() => setAvatar3D(null)}
         />
       )}
     </div>

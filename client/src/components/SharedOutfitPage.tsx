@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Shirt, Share2, MessageCircle, Copy, Check, ArrowLeft } from 'lucide-react';
+import { Shirt, Share2, MessageCircle, Copy, Check, ArrowLeft, Box } from 'lucide-react';
 import { api } from '../api/client';
 import { CATEGORY_LABELS, type SharedOutfitView } from '../types';
+import { Avatar3DModal } from './Avatar3DModal';
 import { ImageLightbox } from './ImageLightbox';
 
 interface SharedOutfitPageProps {
@@ -15,6 +16,7 @@ export const SharedOutfitPage: React.FC<SharedOutfitPageProps> = ({ token }) => 
   const [zoomed, setZoomed] = useState<{ src: string; title: string } | null>(
     null
   );
+  const [avatar3DOpen, setAvatar3DOpen] = useState(false);
 
   useEffect(() => {
     api
@@ -162,6 +164,14 @@ export const SharedOutfitPage: React.FC<SharedOutfitPageProps> = ({ token }) => 
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
+                  onClick={() => setAvatar3DOpen(true)}
+                  className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Box className="w-4 h-4" />
+                  Vedi in 3D 360°
+                </button>
+                <button
+                  type="button"
                   onClick={handleWhatsApp}
                   className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer"
                 >
@@ -208,6 +218,15 @@ export const SharedOutfitPage: React.FC<SharedOutfitPageProps> = ({ token }) => 
           src={zoomed.src}
           title={zoomed.title}
           onClose={() => setZoomed(null)}
+        />
+      )}
+
+      {avatar3DOpen && outfit && (
+        <Avatar3DModal
+          title={outfit.name}
+          subtitle={`Look di ${outfit.ownerName}`}
+          items={outfit.items}
+          onClose={() => setAvatar3DOpen(false)}
         />
       )}
     </div>
