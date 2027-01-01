@@ -152,6 +152,25 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  suggestMatchForOutfit: (payload: {
+    garmentIds: string[];
+    mode: OutfitMode;
+    occasion: OccasionType;
+    query?: string;
+    category?: string;
+    limit?: number;
+  }) =>
+    request<{
+      matches: Array<{
+        garment: Garment;
+        matchScore: number;
+        reason: string;
+      }>;
+    }>('/api/outfits/suggest-match', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   gapAnalysis: () =>
     request<{ gaps: GapAnalysisItem[] }>('/api/outfits/gap-analysis'),
 

@@ -581,6 +581,79 @@ export function generateOutfits(
   return selected;
 }
 
+export interface MatchingGarmentSuggestion {
+  garment: GarmentDto;
+  matchScore: number;
+  reason: string;
+}
+
+export function suggestMatchingGarments(params: {
+  baseGarments: GarmentDto[];
+  allGarments: GarmentDto[];
+  mode: OutfitMode;
+  occasion?: OccasionType;
+  query?: string;
+  category?: string;
+  antiRepeatDays?: number;
+  limit?: number;
+}): MatchingGarmentSuggestion[] {
+  const baseIds = new Set(params.baseGarments.map((g) => g.id));
+  const queryNorm = (params.query || '').trim().toLowerCase();
+  const catFilter = (params.category || '').trim().toLowerCase();
+
+  const candidates = params.allGarments.filter((g) => {
+    if (g.status !== 'disponibile') return false;
+    if (baseIds.has(g.id)) return false;
+    if (catFilter && catFilter !== 'all' && g.category !== catFilter) {
+      return false;
+    }
+    if (queryNorm) {
+      const hay = [
+        g.title,
+        g.subcategory,
+        g.category,
+        g.fabric,
+        g.pattern,
+        g.notes,
+        ...g.colors.map((c) => c.name),
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(queryNorm)) return false;
+    }
+    return true;
+  });
+
+  const emptyFb = buildFeedbackWeights([]);
+  const baseWithSlots = params.baseGarments.map((g) => ({
+    slot: g.category,
+    garment: g,
+  }));
+
+  const scored: MatchingGarmentSuggestion[] = candidates.map((cand) => {
+    const combo = [...baseWithSlots, { slot: cand.category, garment: cand }];
+    const res = scoreCandidate(
+      combo,
+      {
+        garments: params.allGarments,
+        mode: params.mode,
+        occasion: params.occasion || 'tutti',
+        antiRepeatDays: params.antiRepeatDays ?? 10,
+      },
+      emptyFb
+    );
+    return {
+      garment: cand,
+      matchScore: res.score,
+      reason: res.explanation,
+    };
+  });
+
+  scored.sort((a, b) => b.matchScore - a.matchScore);
+  const limit = Math.max(1, Math.min(30, params.limit || 12));
+  return scored.slice(0, limit);
+}
+
 export function analyzeWardrobeGaps(garments: GarmentDto[]): GapAnalysisItem[] {
   const active = garments.filter((g) => g.status !== 'archiviato');
   const gaps: GapAnalysisItem[] = [];

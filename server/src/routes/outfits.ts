@@ -8,6 +8,7 @@ import { createRequireAuth } from '../middleware/auth.js';
 import {
   analyzeWardrobeGaps,
   generateOutfits,
+  suggestMatchingGarments,
   type FeedbackSignal,
 } from '../services/outfitEngine.js';
 import { resolveSafeUploadPath } from '../services/storage.js';
@@ -53,6 +54,17 @@ const feedbackSchema = z.object({
   garmentIds: z.array(z.string()).min(1),
   mode: z.enum(['intonato', 'moda']).default('intonato'),
   action: z.enum(['like', 'save', 'skip', 'hide']),
+});
+
+const suggestMatchSchema = z.object({
+  garmentIds: z.array(z.string()).min(1).max(10),
+  mode: z.enum(['intonato', 'moda']).default('intonato'),
+  occasion: z
+    .enum(['ufficio', 'casual', 'sera', 'viaggio', 'tutti'])
+    .default('tutti'),
+  query: z.string().trim().max(80).optional().default(''),
+  category: z.string().trim().max(30).optional().default('all'),
+  limit: z.number().int().min(1).max(30).optional().default(12),
 });
 
 export interface OutfitRow {
@@ -176,6 +188,41 @@ export function registerOutfitRoutes(
       });
 
       return { outfits };
+    }
+  );
+
+  // Cerca e ordina i capi del guardaroba più adatti da abbinare a un outfit proposto
+  app.post(
+    '/api/outfits/suggest-match',
+    { preHandler: [requireAuth] },
+    async (request, reply) => {
+      const parsed = suggestMatchSchema.safeParse(request.body || {});
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: parsed.error.issues[0]?.message || 'Parametri ricerca non validi',
+        });
+      }
+
+      const userId = request.authUser!.id;
+      const rowsRes = await db.query<GarmentRow>(
+        'SELECT * FROM garments WHERE user_id = $1',
+        [userId]
+      );
+      const allGarments = rowsRes.rows.map(mapGarmentRow);
+      const idSet = new Set(parsed.data.garmentIds);
+      const baseGarments = allGarments.filter((g) => idSet.has(g.id));
+
+      const matches = suggestMatchingGarments({
+        baseGarments,
+        allGarments,
+        mode: parsed.data.mode,
+        occasion: parsed.data.occasion,
+        query: parsed.data.query,
+        category: parsed.data.category,
+        limit: parsed.data.limit,
+      });
+
+      return { matches };
     }
   );
 
