@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import sharp from 'sharp';
+import sharp, { type Metadata } from 'sharp';
 import type { AppConfig } from '../config.js';
 import {
   colorDistanceRgb,
@@ -100,12 +100,14 @@ async function tryExternalBgRemoval(
   }
 }
 
+const SHARP_SAFE_OPTS = { limitInputPixels: 25_000_000 };
+
 export async function extractDominantColors(
   buffer: Buffer,
   maxColors = 3
 ): Promise<ColorSwatch[]> {
   try {
-    const { data, info } = await sharp(buffer)
+    const { data, info } = await sharp(buffer, SHARP_SAFE_OPTS)
       .rotate()
       .resize(64, 64, { fit: 'inside' })
       .ensureAlpha()
@@ -188,11 +190,11 @@ export async function processAndStoreImage(
   options: { removeBackground?: boolean } = {}
 ): Promise<StoredImageResult> {
   // Verifica che sia realmente un'immagine valida decodificabile
-  let metadata: sharp.Metadata;
+  let metadata: Metadata;
   try {
-    metadata = await sharp(rawBuffer).metadata();
+    metadata = await sharp(rawBuffer, SHARP_SAFE_OPTS).metadata();
   } catch {
-    throw new Error('Il file caricato non è un immagine valida o è corrotto.');
+    throw new Error('Il file caricato non è un immagine valida o supera i limiti di risoluzione.');
   }
 
   if (
@@ -219,12 +221,13 @@ export async function processAndStoreImage(
   }
 
   // Hash percettivo semplice (8x8 grayscale) + SHA256 compatto per rilevare duplicati
-  const tinyGray = await sharp(workingBuffer)
+  const tinyGray = await sharp(workingBuffer, SHARP_SAFE_OPTS)
     .rotate()
     .resize(16, 16, { fit: 'fill' })
     .grayscale()
     .raw()
     .toBuffer();
+
   const imageHash = crypto
     .createHash('sha256')
     .update(tinyGray)
@@ -245,13 +248,13 @@ export async function processAndStoreImage(
   const fullAbsPath = path.join(userDir, fullFileName);
   const thumbAbsPath = path.join(thumbDir, fullFileName);
 
-  await sharp(workingBuffer)
+  await sharp(workingBuffer, SHARP_SAFE_OPTS)
     .rotate()
     .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
     .webp({ quality: 84 })
     .toFile(fullAbsPath);
 
-  await sharp(workingBuffer)
+  await sharp(workingBuffer, SHARP_SAFE_OPTS)
     .rotate()
     .resize(420, 420, { fit: 'cover', position: 'centre' })
     .webp({ quality: 78 })

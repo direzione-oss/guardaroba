@@ -158,7 +158,7 @@ export async function analyzeGarmentImage(
   }
 
   try {
-    const resized = await sharp(buffer)
+    const resized = await sharp(buffer, { limitInputPixels: 25_000_000 })
       .rotate()
       .resize(768, 768, { fit: 'inside', withoutEnlargement: true })
       .jpeg({ quality: 80 })

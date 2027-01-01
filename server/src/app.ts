@@ -34,8 +34,65 @@ export async function buildApp(
 
   const app = Fastify({
     logger: config.nodeEnv !== 'test',
-    trustProxy: true,
+    trustProxy: (_address: string, hop: number) => hop <= 1,
     bodyLimit: config.maxUploadBytes + 1024 * 1024,
+  });
+
+  // Security headers HTTP su tutte le risposte (inclusi SPA e API)
+  app.addHook('onSend', async (_request, reply, payload) => {
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('X-Frame-Options', 'DENY');
+    reply.header('Referrer-Policy', 'no-referrer');
+    reply.header(
+      'Permissions-Policy',
+      'camera=(self), geolocation=(self), microphone=()'
+    );
+    reply.header(
+      'Content-Security-Policy',
+      "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https://api.open-meteo.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    );
+    if (config.isProd) {
+      reply.header(
+        'Strict-Transport-Security',
+        'max-age=31536000; includeSubDomains'
+      );
+    }
+    return payload;
+  });
+
+  // Difesa CSRF defense-in-depth: verifica Origin sulle mutazioni API autenticate da cookie
+  const allowedOriginSet = new Set(
+    (config.allowedOrigin || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+  );
+  app.addHook('preHandler', async (request, reply) => {
+    const method = request.method;
+    if (
+      method === 'GET' ||
+      method === 'HEAD' ||
+      method === 'OPTIONS' ||
+      !request.url.startsWith('/api/')
+    ) {
+      return;
+    }
+    const origin = request.headers.origin;
+    if (!origin) return;
+    const host = request.headers.host;
+    let originHost = '';
+    try {
+      originHost = new URL(origin).host;
+    } catch {
+      return reply.code(403).send({ error: 'Header Origin non valido' });
+    }
+    if (
+      originHost !== host &&
+      !allowedOriginSet.has(origin) &&
+      config.isProd
+    ) {
+      return reply.code(403).send({ error: 'Richiesta cross-origin non consentita' });
+    }
   });
 
   await app.register(cookie);

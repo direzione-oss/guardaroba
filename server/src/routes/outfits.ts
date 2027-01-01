@@ -318,9 +318,17 @@ export function registerOutfitRoutes(
     }
   );
 
+  const publicShareRateLimit = {
+    rateLimit: {
+      max: config.nodeEnv === 'test' ? 300 : 60,
+      timeWindow: '1 minute',
+    },
+  };
+
   // Endpoint PUBBLICO in sola lettura per visualizzare un outfit condiviso
   app.get<{ Params: { token: string } }>(
     '/api/shared/:token',
+    { config: publicShareRateLimit },
     async (request, reply) => {
       const res = await db.query<OutfitRow & { owner_name: string }>(
         `SELECT o.*, u.name AS owner_name
@@ -381,6 +389,14 @@ export function registerOutfitRoutes(
   // Media pubblico SOLO per capi effettivamente inclusi nell'outfit condiviso
   app.get<{ Params: { token: string; garmentId: string } }>(
     '/api/shared/:token/media/:garmentId',
+    {
+      config: {
+        rateLimit: {
+          max: config.nodeEnv === 'test' ? 300 : 120,
+          timeWindow: '1 minute',
+        },
+      },
+    },
     async (request, reply) => {
       const { token, garmentId } = request.params;
       const res = await db.query<{ thumb_path: string }>(
@@ -437,6 +453,16 @@ export function registerOutfitRoutes(
         return reply.code(400).send({
           error: parsed.error.issues[0]?.message || 'Feedback non valido',
         });
+      }
+
+      if (parsed.data.outfitId) {
+        const ownsOutfit = await db.query<{ id: string }>(
+          'SELECT id FROM outfits WHERE id = $1 AND user_id = $2',
+          [parsed.data.outfitId, request.authUser!.id]
+        );
+        if (ownsOutfit.rows.length === 0) {
+          return reply.code(404).send({ error: 'Outfit non trovato' });
+        }
       }
 
       const id = crypto.randomUUID();

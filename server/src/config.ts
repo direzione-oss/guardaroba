@@ -50,6 +50,22 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     process.env.CLIENT_DIST_DIR ||
     path.resolve(process.cwd(), 'client', 'dist');
 
+  const defaultDevSecret =
+    'dev-only-insecure-secret-change-me-in-production-32bytes';
+  const jwtSecret =
+    overrides.jwtSecret ?? (process.env.JWT_SECRET || defaultDevSecret);
+
+  if (isProd && (!process.env.JWT_SECRET && !overrides.jwtSecret)) {
+    throw new Error(
+      'JWT_SECRET obbligatoria in produzione (imposta almeno 32 caratteri casuali).'
+    );
+  }
+  if (isProd && (jwtSecret === defaultDevSecret || jwtSecret.length < 32)) {
+    throw new Error(
+      'JWT_SECRET troppo debole in produzione (minimo 32 caratteri casuali).'
+    );
+  }
+
   return {
     nodeEnv,
     isProd,
@@ -58,9 +74,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     databaseUrl:
       process.env.DATABASE_URL ||
       'postgresql://guardaroba:guardaroba@localhost:5432/guardaroba',
-    jwtSecret:
-      process.env.JWT_SECRET ||
-      'dev-only-insecure-secret-change-me-in-production-32bytes',
+    jwtSecret,
     cookieSecure:
       process.env.COOKIE_SECURE !== undefined
         ? process.env.COOKIE_SECURE === 'true'

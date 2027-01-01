@@ -31,7 +31,15 @@ export function registerMobileUploadRoutes(
   // Crea una sessione temporanea (QR code / link) per scattare e caricare foto dal cellulare senza rifare login
   app.post(
     '/api/mobile-upload/session',
-    { preHandler: [requireAuth] },
+    {
+      preHandler: [requireAuth],
+      config: {
+        rateLimit: {
+          max: config.nodeEnv === 'test' ? 200 : 15,
+          timeWindow: '1 minute',
+        },
+      },
+    },
     async (request, reply) => {
       const userId = request.authUser!.id;
       const token = crypto.randomBytes(18).toString('base64url');
@@ -62,6 +70,7 @@ export function registerMobileUploadRoutes(
   // Verifica validità sessione mobile (chiamata dal telefono appena apre il QR)
   app.get<{ Params: { token: string } }>(
     '/api/mobile-upload/:token',
+    { config: mobileRateLimit },
     async (request, reply) => {
       const res = await db.query<{
         user_id: string;
