@@ -14,6 +14,7 @@ import {
 import { api } from '../api/client';
 import {
   CATEGORY_LABELS,
+  DEFAULT_LOCATIONS,
   OCCASIONS,
   PATTERN_LABELS,
   SEASONS,
@@ -75,6 +76,7 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
   const [sequentialCamera, setSequentialCamera] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [batchSaving, setBatchSaving] = useState(false);
+  const [batchLocation, setBatchLocation] = useState<string>('Casa Bergamo');
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -268,6 +270,7 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
       form.append('formality', String(item.formality));
       form.append('seasons', JSON.stringify(item.seasons));
       form.append('occasions', JSON.stringify(item.occasions));
+      form.append('location', batchLocation.trim() || 'Casa');
       form.append('removeBackground', String(item.removeBgServer));
 
       const res = await api.createGarment(form);
@@ -392,6 +395,24 @@ export const CaptureModal: React.FC<CaptureModalProps> = ({
               ? 'Chiudi fotocamera live'
               : 'Cattura sequenziale (raffica)'}
           </button>
+
+          <div className="flex items-center gap-1.5">
+            <label className="text-[11px] font-medium text-stone-500">
+              Luogo:
+            </label>
+            <input
+              list="capture-locations"
+              value={batchLocation}
+              onChange={(e) => setBatchLocation(e.target.value)}
+              placeholder="Es. Casa Bergamo"
+              className="px-2.5 py-1.5 rounded-xl bg-white border border-stone-200 text-xs text-stone-800 w-36"
+            />
+            <datalist id="capture-locations">
+              {DEFAULT_LOCATIONS.map((loc) => (
+                <option key={loc} value={loc} />
+              ))}
+            </datalist>
+          </div>
 
           {queue.length > 0 && (
             <span className="ml-auto text-xs text-stone-500">

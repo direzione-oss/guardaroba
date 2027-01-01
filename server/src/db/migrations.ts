@@ -126,6 +126,15 @@ const MIGRATIONS: Migration[] = [
       `ALTER TABLE outfit_items ADD CONSTRAINT outfit_items_slot_check CHECK (slot IN ('top', 'shirt', 'trousers', 'skirt', 'outerwear', 'dress', 'jumpsuit', 'shoes', 'accessory'))`,
     ],
   },
+  {
+    version: 4,
+    name: 'add_garment_location',
+    statements: [
+      `ALTER TABLE garments ADD COLUMN IF NOT EXISTS location TEXT NOT NULL DEFAULT 'Casa'`,
+      `CREATE INDEX IF NOT EXISTS idx_garments_user_location ON garments(user_id, location)`,
+      `ALTER TABLE mobile_upload_tokens ADD COLUMN IF NOT EXISTS location TEXT NOT NULL DEFAULT 'Casa'`,
+    ],
+  },
 ];
 
 export async function runMigrations(db: DbPool): Promise<void> {

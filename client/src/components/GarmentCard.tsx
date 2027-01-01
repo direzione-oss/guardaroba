@@ -1,5 +1,5 @@
 import React from 'react';
-import { Lock, Sparkles } from 'lucide-react';
+import { Lock, Sparkles, MapPin } from 'lucide-react';
 import { CATEGORY_LABELS, STATUS_LABELS, type Garment } from '../types';
 
 interface GarmentCardProps {
@@ -99,6 +99,12 @@ export const GarmentCard: React.FC<GarmentCardProps> = ({
             {garment.wearCount > 0 ? `${garment.wearCount}×` : 'Nuovo'}
           </span>
         </div>
+        {garment.location && (
+          <div className="mt-1 flex items-center gap-1 text-[10px] text-stone-400 truncate">
+            <MapPin className="w-3 h-3 shrink-0 text-amber-600/80" />
+            <span className="truncate">{garment.location}</span>
+          </div>
+        )}
       </div>
     </div>
   );

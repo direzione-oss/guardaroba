@@ -142,6 +142,7 @@ export const api = {
   generateOutfits: (payload: {
     mode: OutfitMode;
     occasion: OccasionType;
+    location?: string;
     temperatureC?: number | null;
     lockedGarmentIds?: string[];
     antiRepeatDays?: number;
@@ -156,6 +157,7 @@ export const api = {
     garmentIds: string[];
     mode: OutfitMode;
     occasion: OccasionType;
+    location?: string;
     query?: string;
     category?: string;
     limit?: number;
@@ -254,18 +256,23 @@ export const api = {
   deleteSchedule: (id: string) =>
     request<{ ok: boolean }>(`/api/schedule/${id}`, { method: 'DELETE' }),
 
-  createMobileUploadSession: () =>
+  createMobileUploadSession: (location?: string) =>
     request<{
       token: string;
+      location: string;
       uploadPath: string;
       expiresAt: string;
       ttlMinutes: number;
-    }>('/api/mobile-upload/session', { method: 'POST' }),
+    }>('/api/mobile-upload/session', {
+      method: 'POST',
+      ...(location ? { body: JSON.stringify({ location }) } : {}),
+    }),
 
   getMobileUploadSession: (token: string) =>
     request<{
       valid: boolean;
       ownerName: string;
+      location: string;
       expiresAt: string;
       usage: UserUsage;
     }>(`/api/mobile-upload/${encodeURIComponent(token)}`),

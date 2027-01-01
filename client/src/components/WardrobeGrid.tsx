@@ -6,10 +6,12 @@ import {
   Archive,
   Sparkles,
   X,
+  MapPin,
 } from 'lucide-react';
 import { api } from '../api/client';
 import {
   CATEGORY_LABELS,
+  DEFAULT_LOCATIONS,
   OCCASIONS,
   SEASONS,
   STATUS_LABELS,
@@ -41,7 +43,15 @@ export const WardrobeGrid: React.FC<WardrobeGridProps> = ({
   const [season, setSeason] = useState('all');
   const [occasion, setOccasion] = useState('all');
   const [status, setStatus] = useState('all');
+  const [locationFilter, setLocationFilter] = useState('all');
   const [colorQuery, setColorQuery] = useState('');
+
+  const availableLocations = Array.from(
+    new Set([
+      ...garments.map((g) => g.location).filter(Boolean),
+      ...DEFAULT_LOCATIONS,
+    ])
+  );
   const [showArchived, setShowArchived] = useState(false);
   const [duplicates, setDuplicates] = useState<Garment[][]>([]);
   const [showDuplicates, setShowDuplicates] = useState(false);
@@ -57,6 +67,12 @@ export const WardrobeGrid: React.FC<WardrobeGridProps> = ({
     if (!showArchived && g.status === 'archiviato') return false;
     if (category !== 'all' && g.category !== category) return false;
     if (status !== 'all' && g.status !== status) return false;
+    if (
+      locationFilter !== 'all' &&
+      (g.location || 'Casa').toLowerCase() !== locationFilter.toLowerCase()
+    ) {
+      return false;
+    }
     if (season !== 'all' && !g.seasons.includes(season)) return false;
     if (occasion !== 'all' && !g.occasions.includes(occasion)) return false;
     if (
@@ -214,6 +230,22 @@ export const WardrobeGrid: React.FC<WardrobeGridProps> = ({
 
       {/* Filtri secondari */}
       <div className="flex flex-wrap gap-2 items-center">
+        <div className="relative inline-flex items-center">
+          <MapPin className="w-3.5 h-3.5 text-amber-600 absolute left-2.5 pointer-events-none" />
+          <select
+            value={locationFilter}
+            onChange={(e) => setLocationFilter(e.target.value)}
+            className="pl-7 pr-3 py-1.5 rounded-xl bg-white border border-stone-200 text-xs font-medium text-stone-800"
+          >
+            <option value="all">Tutti i luoghi</option>
+            {availableLocations.map((loc) => (
+              <option key={loc} value={loc}>
+                {loc}
+              </option>
+            ))}
+          </select>
+        </div>
+
         <select
           value={season}
           onChange={(e) => setSeason(e.target.value)}

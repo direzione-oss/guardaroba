@@ -107,6 +107,7 @@ export interface Garment {
   seasons: string[];
   occasions: string[];
   status: GarmentStatus;
+  location: string;
   notes: string;
   imageUrl: string;
   thumbUrl: string;
@@ -233,3 +234,9 @@ export const PATTERN_LABELS: Record<GarmentPattern, string> = {
 
 export const SEASONS = ['primavera', 'estate', 'autunno', 'inverno'] as const;
 export const OCCASIONS = ['ufficio', 'casual', 'sera', 'viaggio'] as const;
+export const DEFAULT_LOCATIONS = [
+  'Casa Bergamo',
+  'Casa al mare',
+  'Casa in montagna',
+  'In viaggio / Valigia',
+] as const;

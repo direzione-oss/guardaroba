@@ -19,6 +19,7 @@ const generateSchema = z.object({
   occasion: z
     .enum(['ufficio', 'casual', 'sera', 'viaggio', 'tutti'])
     .default('tutti'),
+  location: z.string().trim().max(80).optional().default('all'),
   temperatureC: z.number().min(-30).max(55).nullable().optional(),
   lockedGarmentIds: z.array(z.string()).max(5).optional().default([]),
   antiRepeatDays: z.number().int().min(0).max(60).optional().default(10),
@@ -92,6 +93,7 @@ const suggestMatchSchema = z.object({
     .default('tutti'),
   query: z.string().trim().max(80).optional().default(''),
   category: z.string().trim().max(30).optional().default('all'),
+  location: z.string().trim().max(80).optional().default('all'),
   limit: z.number().int().min(1).max(30).optional().default(12),
 });
 
@@ -183,7 +185,11 @@ export function registerOutfitRoutes(
         'SELECT * FROM garments WHERE user_id = $1',
         [userId]
       );
-      const garments = rowsRes.rows.map(mapGarmentRow);
+      let garments = rowsRes.rows.map(mapGarmentRow);
+      if (parsed.data.location && parsed.data.location !== 'all') {
+        const loc = parsed.data.location.toLowerCase();
+        garments = garments.filter((g) => g.location.toLowerCase() === loc);
+      }
 
       const fbRes = await db.query<{
         garment_ids_json: string;
@@ -236,9 +242,17 @@ export function registerOutfitRoutes(
         'SELECT * FROM garments WHERE user_id = $1',
         [userId]
       );
-      const allGarments = rowsRes.rows.map(mapGarmentRow);
+      const allGarmentsRaw = rowsRes.rows.map(mapGarmentRow);
       const idSet = new Set(parsed.data.garmentIds);
-      const baseGarments = allGarments.filter((g) => idSet.has(g.id));
+      const baseGarments = allGarmentsRaw.filter((g) => idSet.has(g.id));
+      const allGarments =
+        parsed.data.location && parsed.data.location !== 'all'
+          ? allGarmentsRaw.filter(
+              (g) =>
+                idSet.has(g.id) ||
+                g.location.toLowerCase() === parsed.data.location.toLowerCase()
+            )
+          : allGarmentsRaw;
 
       const matches = suggestMatchingGarments({
         baseGarments,

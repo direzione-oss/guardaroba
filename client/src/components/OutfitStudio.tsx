@@ -30,6 +30,7 @@ import { ImageLightbox } from './ImageLightbox';
 import { MatchGarmentModal } from './MatchGarmentModal';
 import {
   CATEGORY_LABELS,
+  DEFAULT_LOCATIONS,
   type GapAnalysisItem,
   type Garment,
   type GeneratedOutfit,
@@ -58,7 +59,15 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
   const [subTab, setSubTab] = useState<'genera' | 'salvati' | 'gap'>('genera');
   const [mode, setMode] = useState<OutfitMode>('intonato');
   const [occasion, setOccasion] = useState<OccasionType>('tutti');
+  const [locationFilter, setLocationFilter] = useState<string>('all');
   const [temperature, setTemperature] = useState<string>('');
+
+  const availableLocations = Array.from(
+    new Set([
+      ...garments.map((g) => g.location).filter(Boolean),
+      ...DEFAULT_LOCATIONS,
+    ])
+  );
   const [antiRepeatDays, setAntiRepeatDays] = useState<number>(10);
   const [loading, setLoading] = useState(false);
   const [weatherLoading, setWeatherLoading] = useState(false);
@@ -282,6 +291,7 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
       const res = await api.generateOutfits({
         mode,
         occasion,
+        location: locationFilter,
         temperatureC: tempNum,
         lockedGarmentIds: lockedIds,
         antiRepeatDays,
@@ -552,8 +562,8 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
               </button>
             </div>
 
-            {/* Occasione, Meteo, Anti-ripetizione */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {/* Occasione, Luogo, Meteo, Anti-ripetizione */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
                 <label className="block text-xs font-medium text-stone-600 mb-1">
                   Occasione & Contesto
@@ -568,6 +578,24 @@ export const OutfitStudio: React.FC<OutfitStudioProps> = ({
                   <option value="casual">Casual / Tempo libero</option>
                   <option value="sera">Sera / Elegante</option>
                   <option value="viaggio">Viaggio / Comodo</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-stone-600 mb-1">
+                  Luogo guardaroba
+                </label>
+                <select
+                  value={locationFilter}
+                  onChange={(e) => setLocationFilter(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm bg-white"
+                >
+                  <option value="all">Tutti i luoghi</option>
+                  {availableLocations.map((loc) => (
+                    <option key={loc} value={loc}>
+                      {loc}
+                    </option>
+                  ))}
                 </select>
               </div>
 

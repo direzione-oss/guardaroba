@@ -7,8 +7,10 @@ import {
   Check,
   MessageCircle,
   RefreshCw,
+  MapPin,
 } from 'lucide-react';
 import { api } from '../api/client';
+import { DEFAULT_LOCATIONS } from '../types';
 
 interface PhoneBridgeModalProps {
   onClose: () => void;
@@ -21,16 +23,17 @@ export const PhoneBridgeModal: React.FC<PhoneBridgeModalProps> = ({
 }) => {
   const [uploadUrl, setUploadUrl] = useState('');
   const [qrDataUrl, setQrDataUrl] = useState('');
+  const [location, setLocation] = useState('Casa Bergamo');
   const [ttlMinutes, setTtlMinutes] = useState(45);
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const createSession = async () => {
+  const createSession = async (targetLoc = location) => {
     setLoading(true);
     setError(null);
     try {
-      const res = await api.createMobileUploadSession();
+      const res = await api.createMobileUploadSession(targetLoc.trim() || 'Casa');
       const fullUrl = `${window.location.origin}${res.uploadPath}`;
       setUploadUrl(fullUrl);
       setTtlMinutes(res.ttlMinutes);
@@ -101,6 +104,29 @@ export const PhoneBridgeModal: React.FC<PhoneBridgeModalProps> = ({
             te stesso su WhatsApp): potrai scattare e caricare foto in raffica
             senza rifare il login.
           </p>
+
+          <div className="flex items-center gap-2 bg-stone-50 p-2 rounded-2xl border border-stone-200 text-left">
+            <MapPin className="w-4 h-4 text-amber-600 shrink-0 ml-1" />
+            <input
+              list="qr-locations"
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              placeholder="Luogo (es. Casa Bergamo, Casa al mare)"
+              className="flex-1 bg-transparent text-xs text-stone-800 focus:outline-none"
+            />
+            <datalist id="qr-locations">
+              {DEFAULT_LOCATIONS.map((loc) => (
+                <option key={loc} value={loc} />
+              ))}
+            </datalist>
+            <button
+              type="button"
+              onClick={() => createSession(location)}
+              className="px-2.5 py-1 rounded-xl bg-stone-900 text-white text-[11px] font-medium cursor-pointer shrink-0"
+            >
+              Applica
+            </button>
+          </div>
 
           {loading && (
             <div className="h-60 flex items-center justify-center text-xs text-stone-400">

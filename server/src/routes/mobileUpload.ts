@@ -43,6 +43,11 @@ export function registerMobileUploadRoutes(
     },
     async (request, reply) => {
       const userId = request.authUser!.id;
+      const body = (request.body || {}) as { location?: string };
+      const location =
+        typeof body.location === 'string' && body.location.trim()
+          ? body.location.trim().slice(0, 80)
+          : 'Casa';
       const token = crypto.randomBytes(18).toString('base64url');
       const expiresAt = new Date(
         Date.now() + config.mobileUploadTtlMinutes * 60 * 1000
@@ -55,12 +60,13 @@ export function registerMobileUploadRoutes(
       );
 
       await db.query(
-        'INSERT INTO mobile_upload_tokens (token, user_id, expires_at) VALUES ($1, $2, $3)',
-        [token, userId, expiresAt.toISOString()]
+        'INSERT INTO mobile_upload_tokens (token, user_id, location, expires_at) VALUES ($1, $2, $3, $4)',
+        [token, userId, location, expiresAt.toISOString()]
       );
 
       return reply.code(201).send({
         token,
+        location,
         uploadPath: `/mobile-upload/${token}`,
         expiresAt: expiresAt.toISOString(),
         ttlMinutes: config.mobileUploadTtlMinutes,
@@ -75,10 +81,11 @@ export function registerMobileUploadRoutes(
     async (request, reply) => {
       const res = await db.query<{
         user_id: string;
+        location: string;
         expires_at: string | Date;
         name: string;
       }>(
-        `SELECT t.user_id, t.expires_at, u.name
+        `SELECT t.user_id, t.location, t.expires_at, u.name
          FROM mobile_upload_tokens t
          JOIN users u ON u.id = t.user_id
          WHERE t.token = $1`,
@@ -110,6 +117,7 @@ export function registerMobileUploadRoutes(
       return {
         valid: true,
         ownerName: row.name || 'Utente',
+        location: row.location || 'Casa',
         expiresAt: exp.toISOString(),
         usage: { garmentCount: quota.current, maxGarments: quota.max },
       };
@@ -121,8 +129,12 @@ export function registerMobileUploadRoutes(
     '/api/mobile-upload/:token/upload',
     { config: mobileRateLimit },
     async (request, reply) => {
-      const res = await db.query<{ user_id: string; expires_at: string | Date }>(
-        'SELECT user_id, expires_at FROM mobile_upload_tokens WHERE token = $1',
+      const res = await db.query<{
+        user_id: string;
+        location: string;
+        expires_at: string | Date;
+      }>(
+        'SELECT user_id, location, expires_at FROM mobile_upload_tokens WHERE token = $1',
         [request.params.token]
       );
       const session = res.rows[0];
@@ -182,12 +194,13 @@ export function registerMobileUploadRoutes(
       );
 
       const id = crypto.randomUUID();
+      const targetLocation = session.location || 'Casa';
       await db.query(
         `INSERT INTO garments (
           id, user_id, title, category, subcategory, colors_json, pattern,
           fabric, weight, formality, seasons_json, occasions_json, status,
-          notes, image_path, thumb_path, image_hash
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'disponibile','',$13,$14,$15)`,
+          location, notes, image_path, thumb_path, image_hash
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'disponibile',$13,'',$14,$15,$16)`,
         [
           id,
           userId,
@@ -201,6 +214,7 @@ export function registerMobileUploadRoutes(
           suggestion.formality,
           JSON.stringify(suggestion.seasons),
           JSON.stringify(suggestion.occasions),
+          targetLocation,
           stored.imagePath,
           stored.thumbPath,
           stored.imageHash,

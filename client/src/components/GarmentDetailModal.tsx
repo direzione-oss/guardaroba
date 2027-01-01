@@ -12,6 +12,7 @@ import { api } from '../api/client';
 import { ImageLightbox } from './ImageLightbox';
 import {
   CATEGORY_LABELS,
+  DEFAULT_LOCATIONS,
   OCCASIONS,
   PATTERN_LABELS,
   SEASONS,
@@ -46,6 +47,7 @@ export const GarmentDetailModal: React.FC<GarmentDetailModalProps> = ({
   const [weight, setWeight] = useState<GarmentWeight>(garment.weight);
   const [formality, setFormality] = useState(garment.formality);
   const [status, setStatus] = useState<GarmentStatus>(garment.status);
+  const [location, setLocation] = useState(garment.location || 'Casa Bergamo');
   const [seasons, setSeasons] = useState<string[]>(garment.seasons);
   const [occasions, setOccasions] = useState<string[]>(garment.occasions);
   const [colors, setColors] = useState(garment.colors);
@@ -72,6 +74,7 @@ export const GarmentDetailModal: React.FC<GarmentDetailModalProps> = ({
         weight,
         formality,
         status,
+        location: location.trim() || 'Casa',
         seasons,
         occasions,
         colors,
@@ -426,6 +429,24 @@ export const GarmentDetailModal: React.FC<GarmentDetailModalProps> = ({
                   ))}
                 </div>
               </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-stone-600 mb-1">
+                Luogo del guardaroba (casa, mare, montagna, viaggio...)
+              </label>
+              <input
+                list="wardrobe-locations-detail"
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+                placeholder="Es. Casa Bergamo, Casa al mare, In viaggio..."
+                className="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm focus:border-stone-900 focus:outline-none"
+              />
+              <datalist id="wardrobe-locations-detail">
+                {DEFAULT_LOCATIONS.map((loc) => (
+                  <option key={loc} value={loc} />
+                ))}
+              </datalist>
             </div>
 
             <div>

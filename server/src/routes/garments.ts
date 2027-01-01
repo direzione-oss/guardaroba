@@ -61,6 +61,7 @@ const updateGarmentSchema = z.object({
   seasons: z.array(z.string().trim().max(30)).max(6).optional(),
   occasions: z.array(z.string().trim().max(30)).max(6).optional(),
   status: z.enum(STATUSES).optional(),
+  location: z.string().trim().min(1).max(80).optional(),
   notes: z.string().max(500).optional(),
 });
 
@@ -78,6 +79,7 @@ export interface GarmentRow {
   seasons_json: string;
   occasions_json: string;
   status: string;
+  location: string;
   notes: string;
   image_path: string;
   thumb_path: string;
@@ -101,6 +103,7 @@ export interface GarmentDto {
   seasons: string[];
   occasions: string[];
   status: string;
+  location: string;
   notes: string;
   imageUrl: string;
   thumbUrl: string;
@@ -150,6 +153,7 @@ export function mapGarmentRow(row: GarmentRow): GarmentDto {
     seasons,
     occasions,
     status: row.status,
+    location: row.location || 'Casa',
     notes: row.notes,
     imageUrl: `/api/media/${row.id}/original`,
     thumbUrl: `/api/media/${row.id}/thumb`,
@@ -215,13 +219,22 @@ export function registerGarmentRoutes(
       season?: string;
       occasion?: string;
       status?: string;
+      location?: string;
       q?: string;
       includeArchived?: string;
     };
   }>('/api/garments', { preHandler: [requireAuth] }, async (request) => {
     const userId = request.authUser!.id;
-    const { category, color, season, occasion, status, q, includeArchived } =
-      request.query;
+    const {
+      category,
+      color,
+      season,
+      occasion,
+      status,
+      location,
+      q,
+      includeArchived,
+    } = request.query;
 
     const conditions = ['user_id = $1'];
     const params: unknown[] = [userId];
@@ -230,6 +243,11 @@ export function registerGarmentRoutes(
     if (category && category !== 'all') {
       conditions.push(`category = $${idx++}`);
       params.push(category);
+    }
+
+    if (location && location !== 'all') {
+      conditions.push(`LOWER(location) = LOWER($${idx++})`);
+      params.push(location);
     }
 
     if (status && status !== 'all') {
@@ -475,6 +493,7 @@ export function registerGarmentRoutes(
         (fields.subcategory || '').trim() || suggestion?.subcategory || '';
       const fabric =
         (fields.fabric || '').trim() || suggestion?.fabric || 'cotone';
+      const location = (fields.location || '').trim().slice(0, 80) || 'Casa';
       const notes = (fields.notes || '').trim();
 
       const dupRes = await db.query<{ id: string; title: string }>(
@@ -488,8 +507,8 @@ export function registerGarmentRoutes(
         `INSERT INTO garments (
           id, user_id, title, category, subcategory, colors_json, pattern,
           fabric, weight, formality, seasons_json, occasions_json, status,
-          notes, image_path, thumb_path, image_hash
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+          location, notes, image_path, thumb_path, image_hash
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
         [
           id,
           userId,
@@ -504,6 +523,7 @@ export function registerGarmentRoutes(
           JSON.stringify(seasons),
           JSON.stringify(occasions),
           status,
+          location,
           notes,
           stored.imagePath,
           stored.thumbPath,
@@ -611,6 +631,10 @@ export function registerGarmentRoutes(
       if (d.status !== undefined) {
         updates.push(`status = $${idx++}`);
         params.push(d.status);
+      }
+      if (d.location !== undefined) {
+        updates.push(`location = $${idx++}`);
+        params.push(d.location);
       }
       if (d.notes !== undefined) {
         updates.push(`notes = $${idx++}`);

@@ -17,6 +17,7 @@ interface MobileUploadPageProps {
 
 export const MobileUploadPage: React.FC<MobileUploadPageProps> = ({ token }) => {
   const [ownerName, setOwnerName] = useState('');
+  const [targetLocation, setTargetLocation] = useState('Casa');
   const [usage, setUsage] = useState<UserUsage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [uploadingCount, setUploadingCount] = useState(0);
@@ -31,6 +32,7 @@ export const MobileUploadPage: React.FC<MobileUploadPageProps> = ({ token }) => 
       .getMobileUploadSession(token)
       .then((res) => {
         setOwnerName(res.ownerName);
+        setTargetLocation(res.location || 'Casa');
         setUsage(res.usage);
       })
       .catch((err) =>
@@ -98,8 +100,7 @@ export const MobileUploadPage: React.FC<MobileUploadPageProps> = ({ token }) => 
           Ciao {ownerName || '...'}!
         </h1>
         <p className="text-xs text-stone-300 mt-1">
-          Scatta le foto dei tuoi capi o selezionale dalla galleria: verranno
-          taggate automaticamente e salvate subito nel tuo guardaroba.
+          Destinazione: <strong className="text-amber-300">{targetLocation}</strong> — Scatta le foto dei tuoi capi o selezionale dalla galleria.
         </p>
         {usage && (
           <p className="text-[11px] text-stone-400 mt-2">
