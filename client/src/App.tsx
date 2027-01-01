@@ -324,6 +324,7 @@ function AuthenticatedApp() {
         {tab === 'wardrobe' && (
           <WardrobeGrid
             garments={garments}
+            savedLocationNames={savedLocations.map((l) => l.name)}
             activeLocation={activeLocation}
             onChangeLocation={setActiveLocation}
             lockedIds={lockedIds}
@@ -341,6 +342,7 @@ function AuthenticatedApp() {
         {tab === 'studio' && (
           <OutfitStudio
             garments={garments}
+            savedLocationNames={savedLocations.map((l) => l.name)}
             activeLocation={activeLocation}
             onChangeLocation={setActiveLocation}
             lockedIds={lockedIds}
@@ -425,13 +427,15 @@ function AuthenticatedApp() {
 
       {shareModalOpen && (
         <ShareLocationsModal
-          availableLocations={Array.from(
-            new Set([
-              ...garments.map((g) => g.location).filter(Boolean),
-              ...savedLocations.map((l) => l.name),
-              ...DEFAULT_LOCATIONS,
-            ])
-          )}
+          availableLocations={(() => {
+            const real = Array.from(
+              new Set([
+                ...garments.map((g) => g.location).filter(Boolean),
+                ...savedLocations.map((l) => l.name),
+              ])
+            );
+            return real.length > 0 ? real : [...DEFAULT_LOCATIONS];
+          })()}
           initialSelectedLocation={shareModalInitialLoc}
           myShares={myShares}
           onClose={() => setShareModalOpen(false)}

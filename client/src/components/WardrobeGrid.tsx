@@ -21,6 +21,7 @@ import { GarmentCard } from './GarmentCard';
 
 interface WardrobeGridProps {
   garments: Garment[];
+  savedLocationNames: string[];
   activeLocation: string;
   onChangeLocation: (loc: string) => void;
   lockedIds: string[];
@@ -33,6 +34,7 @@ interface WardrobeGridProps {
 
 export const WardrobeGrid: React.FC<WardrobeGridProps> = ({
   garments,
+  savedLocationNames,
   activeLocation,
   onChangeLocation,
   lockedIds,
@@ -49,12 +51,14 @@ export const WardrobeGrid: React.FC<WardrobeGridProps> = ({
   const [status, setStatus] = useState('all');
   const [colorQuery, setColorQuery] = useState('');
 
-  const availableLocations = Array.from(
+  const realLocs = Array.from(
     new Set([
       ...garments.map((g) => g.location).filter(Boolean),
-      ...DEFAULT_LOCATIONS,
+      ...savedLocationNames,
     ])
   );
+  const availableLocations =
+    realLocs.length > 0 ? realLocs : [...DEFAULT_LOCATIONS];
   const [showArchived, setShowArchived] = useState(false);
   const [duplicates, setDuplicates] = useState<Garment[][]>([]);
   const [showDuplicates, setShowDuplicates] = useState(false);

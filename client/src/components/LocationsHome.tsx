@@ -161,18 +161,21 @@ export const LocationsHome: React.FC<LocationsHomeProps> = ({
     metaByLower.set(meta.name.toLowerCase(), meta);
   }
 
-  const hiddenLower = new Set(hiddenPresets.map((h) => h.toLowerCase()));
-  const visibleDefaults = DEFAULT_LOCATIONS.filter(
-    (d) => !hiddenLower.has(d.toLowerCase())
-  );
-
-  const allNames = Array.from(
+  const realNames = Array.from(
     new Set([
       ...Array.from(locCounts.keys()),
       ...savedLocations.map((s) => s.name),
-      ...visibleDefaults,
     ])
   );
+
+  // Mostra i preset predefiniti SOLO a utenti nuovi che non hanno ancora ambienti salvati su DB
+  const hiddenLower = new Set(hiddenPresets.map((h) => h.toLowerCase()));
+  const visibleDefaults =
+    realNames.length === 0
+      ? DEFAULT_LOCATIONS.filter((d) => !hiddenLower.has(d.toLowerCase()))
+      : [];
+
+  const allNames = Array.from(new Set([...realNames, ...visibleDefaults]));
 
   allNames.sort((a, b) => {
     const ca = locCounts.get(a)?.length || 0;
